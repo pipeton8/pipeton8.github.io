@@ -5665,7 +5665,10 @@ body.dragging-file #drop-overlay { display:grid; }
    fits Letter landscape paper in a browser that ignores the @page size. Or they go on
    US Letter landscape pages, 11in wide with the slide centred; annotations always do.
    buildPrintPages() sets the matching @page size. The printer scales the whole page,
-   so line breaks cannot differ from the screen. */
+   so line breaks cannot differ from the screen. The scaled frame gets will-change:
+   transform: without it, Chrome's PDF wraps each page in a form XObject, and macOS's
+   PDF renderer (Preview, Safari, Quick Look) draws the gradients inside it upside down
+   (Singapore's headline band at the bottom of the slide). */
 #print-root { display: none; }
 #print-root.print-preparing {
   display: block; position: fixed; left: -20000px; top: 0;
@@ -5685,7 +5688,7 @@ body.dragging-file #drop-overlay { display:grid; }
 .print-slide-box .slide-frame {
   position: absolute !important; left: 0 !important; top: 0 !important;
   transform: scale(.66) !important; transform-origin: 0 0 !important;
-  box-shadow: none !important;
+  will-change: transform; box-shadow: none !important;
 }
 #print-root.print-wide .print-page { width: 1054.72px; padding-top: 0; }
 #print-root.print-wide .print-slide-box { width: 1054.72px; height: 593.28px; }
@@ -5708,7 +5711,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 4bd6b214978c by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 450d1dd91bda by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
