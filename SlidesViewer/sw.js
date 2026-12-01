@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'modernslides-shell-05993a35251d';
+const CACHE_VERSION = 'modernslides-shell-b7d107f7c84d';
 const RUNTIME_CACHE = 'modernslides-runtime-v1';
 const APP_SHELL = [
   './index.html',
@@ -80,9 +80,9 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* Decks and table files (Table(...): path) change while the app is open: the network first, the
-     cached copy only offline. */
-  if (sameOrigin && /\.(?:json|txt|csv|tsv|tab|md|markdown)$/i.test(url.pathname)) {
+  /* Decks, table files (Table(...): path) and bibliographies (.bib) change while the app is open: the
+     network first, the cached copy only offline. */
+  if (sameOrigin && /\.(?:json|txt|csv|tsv|tab|md|markdown|bib)$/i.test(url.pathname)) {
     event.respondWith(networkFirst(request));
     return;
   }

@@ -462,6 +462,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .block-sublist li { margin: .1em 0; }
 .block-sublist li.custom-marker { list-style: none; position: relative; }
 .block-sublist li.custom-marker::before { content: attr(data-marker); position: absolute; right: 100%; padding-right: .4em; }
+/* References (a References: block): the cited entries, a little apart. */
+.block-references > li { margin: .38em 0; }
 
 /* Section navigation bar, drawn by buildNavbar in NAVBAR_THEMES themes: one column per section, one
    dot per visible slide. The theme sets its position, size, and colours. */
@@ -635,7 +637,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   background-position: 50% 100%;
   background-repeat: no-repeat;
 }
-.block-table-missing {
+.block-table-missing, .block-references-note {
   margin: calc(var(--u) * .18) 0;
   padding: calc(var(--u) * .5);
   border: max(1px, .12cqw) dashed currentColor;
@@ -710,10 +712,12 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 /* \vfill: a frame that is one list (no figure or table) spreads its top-level items over the frame,
    with equal space above, between and below them, as TeX splits the slack between a [c] frame's
    centring glue and the \vfill between items. */
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list {
+.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list:not(.block-references) {
   flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 0; margin-bottom: 0;
 }
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list > li { margin: 0; }
+.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list:not(.block-references) > li { margin: 0; }
+/* A reference list is not spread over the frame (Beamer's bibliography has no \vfill). */
+.theme-singapore .block-references > li { margin: .5em 0; }
 /* Links: green citations, no underline (hyperref colorlinks). */
 .theme-singapore a { color: var(--accent); text-decoration: none; }
 /* Beamer buttons; \hfill-ed ones float to the right margin of their line. */
@@ -5528,6 +5532,7 @@ body.dragging-file #drop-overlay { display:grid; }
 #asset-list { display:grid; gap:.6rem; }
 .asset-row { display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:.55rem; border:1px solid var(--ui-line); border-radius:.45rem; }
 .asset-row img { width:64px; height:56px; object-fit:cover; border-radius:.3rem; background:var(--ui-subtle); }
+.asset-row .asset-file-icon { display:grid; place-items:center; width:64px; height:56px; border-radius:.3rem; background:var(--ui-subtle); font-size:1.6rem; color:var(--ui-muted); }
 .asset-meta { min-width:0; }
 .asset-name { font:700 .82rem/1.3 var(--ui-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .asset-info { color:var(--ui-muted); font-size:.76rem; }
@@ -5642,7 +5647,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 /* ---------- Hidden canonical render bank ---------- */
-#render-bank { position:fixed; left:-20000px; top:0; width:1600px; visibility:hidden; pointer-events:none; z-index:-999; }
+#render-bank, #references-probe { position:fixed; left:-20000px; top:0; width:1600px; visibility:hidden; pointer-events:none; z-index:-999; }
 
 /* ---------- Speaker window styles ---------- */
 .speaker-body { margin:0; width:100vw; height:100vh; overflow:hidden; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(0,1fr) auto; gap:14px; padding:14px; background:#171717; color:#fff; font-family:var(--ui-font); }
@@ -5711,7 +5716,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 450d1dd91bda by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 09290b94d7fa by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5905,6 +5910,7 @@ window.ModernSlidesEditor = (() => {
   <button id="toggle-page-numbers" class="menu-item" type="button" role="menuitemcheckbox" aria-pressed="true"><i class="fa-solid fa-arrow-down-1-9"></i><span>Slide numbers</span></button>
   <button id="toggle-final-slide" class="menu-item" type="button" role="menuitemcheckbox" aria-pressed="false" title="Slide numbers count up to this slide (e.g. a thank-you slide); the slides after it are an appendix, numbered on their own from 1"><i class="fa-solid fa-flag-checkered"></i><span>This is the final slide</span></button>
   <button id="toggle-part-start" class="menu-item" type="button" role="menuitemcheckbox" aria-pressed="false" title="The navigation bar (Singapore) shows only the sections from this slide to the next part, as Beamer's \part does; the slides after the final slide are a part of their own"><i class="fa-solid fa-bookmark"></i><span>This slide starts a part</span></button>
+  <button id="fit-references" class="menu-item" type="button" role="menuitem" title="Adds or removes References slides (a title and a References: line) so that the cited entries fit, each slide at full size"><i class="fa-solid fa-book"></i><span>Fit References slides</span></button>
   <button id="manage-assets" class="menu-item" type="button" role="menuitem"><i class="fa-solid fa-images"></i><span>Images in this deck…</span></button>
   <button id="view-json" class="menu-item" type="button" role="menuitem"><i class="fa-solid fa-code"></i><span>View JSON…</span></button>
 </div>
@@ -5998,7 +6004,9 @@ Code(python):
 End
 Aside: On-slide annotation
 Background: image.jpg
-Background(full): image.jpg</pre>
+Background(full): image.jpg
+References: the cited entries
+References(6): the next six</pre>
       </section>
       <section>
         <h3>Containers</h3>
@@ -6022,6 +6030,8 @@ End</pre>
 [coloured text]{blue}  [text]{#1f8a1c}
 [text](https://example.com)
 [go to slide](#slide-id)
+\citet{key}  \citep[see][p.~3]{a,b}
+[GMY (2024)](cite:key)   (Deck settings: .bib)
 $E=mc^2$ and $$x^2$$
 \* literal star, \| literal pipe, \$ literal dollar
 Text(align=left): left aligned
@@ -6137,6 +6147,7 @@ Code(python): labels the code block as Python.</pre>
       <div class="field"><label for="setting-date">Date</label><input id="setting-date" type="text"></div>
       <div class="field wide"><label for="setting-footer">Footer</label><input id="setting-footer" type="text"></div>
       <div class="field wide"><label for="setting-logo">Logo URL or asset:id</label><input id="setting-logo" type="text"></div>
+      <div class="field wide"><label for="setting-bib">Bibliography: .bib file for citations, relative to the deck (several: separate with commas)</label><input id="setting-bib" type="text" placeholder="../../references.bib" spellcheck="false"></div>
     </div>
     <div class="modal-actions">
       <button type="button" data-close-modal="settings-modal">Cancel</button>
@@ -6148,6 +6159,7 @@ Code(python): labels the code block as Python.</pre>
 <input id="file-input" type="file" class="hidden" accept=".json,.txt,application/json,text/plain">
 <div id="drop-overlay" aria-hidden="true"><div class="drop-card"><i class="fa-solid fa-file-import"></i> Drop a deck (.json) to open it</div></div>
 <div id="render-bank" aria-hidden="true"></div>
+<div id="references-probe" aria-hidden="true"></div>
 <div id="print-root"></div>
 
 <script>
@@ -6316,8 +6328,8 @@ const MATHJAX_SRC = 'https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js
 /* Themes that draw a navigation bar from the slides' Header: lines (see buildNavbar). */
 const NAVBAR_THEMES = new Set(['singapore']);
 const LAYOUTS = new Set(['auto', 'top', 'center', 'statement', 'data', 'full']);
-const BLOCK_TYPES = new Set(['title', 'text', 'list', 'quote', 'image', 'break', 'rule', 'website', 'code', 'columns', 'table', 'comment']);
-const DIRECTIVES = new Set(['title','header','bigtext','text','smalltext','tinytext','quote','image','break','rule','website','code','aside','background','columns','table']);
+const BLOCK_TYPES = new Set(['title', 'text', 'list', 'quote', 'image', 'break', 'rule', 'website', 'code', 'columns', 'table', 'comment', 'references']);
+const DIRECTIVES = new Set(['title','header','bigtext','text','smalltext','tinytext','quote','image','break','rule','website','code','aside','background','columns','table','references']);
 const TOP_LEVEL_FIELDS = new Set(['header','aside','background']);
 
 const DECK_SCHEMA = {
@@ -6333,7 +6345,7 @@ const DECK_SCHEMA = {
     meta: {
       type:'object', additionalProperties:false, required:['title','theme','pageNumbers'],
       properties:{
-        title:{type:'string'}, theme:{type:'string'}, palette:{type:'string'}, font:{type:'string'}, author:{type:'string'}, date:{type:'string'},
+        title:{type:'string'}, theme:{type:'string'}, palette:{type:'string'}, font:{type:'string'}, bib:{type:'string'}, author:{type:'string'}, date:{type:'string'},
         footer:{type:'string'}, pageNumbers:{type:'boolean'}, logo:{type:['string','null']}
       }
     },
@@ -6353,7 +6365,7 @@ const DECK_SCHEMA = {
     },
     block:{
       type:'object',required:['type'],properties:{
-        type:{enum:['title','text','list','quote','image','break','rule','website','code','columns','table','comment']},
+        type:{enum:['title','text','list','quote','image','break','rule','website','code','columns','table','comment','references']},
         id:{type:'string'},step:{type:'integer',minimum:0},until:{type:'integer',minimum:0},align:{enum:['left','center','right']},
         start:{type:'integer',minimum:1},progressive:{type:'boolean'},columnAlign:{type:'array',items:{enum:['l','c','r']}}
       }
@@ -6372,7 +6384,7 @@ function validateBlockInput(block, path, errors) {
     title:['content'], text:['size','content'], list:['ordered','size','start','progressive','items'], quote:['content','source'],
     image:['src','caption','width','fit','focus'], break:['lines'], rule:[], website:['src','poster'],
     code:['lang','content'], columns:['widths','valign','columns'], table:['src','widths','headerRows','headerCols','columnAlign','rows'],
-    comment:['content']
+    comment:['content'], references:['size','count']
   };
   if (!BLOCK_TYPES.has(block.type)) { errors.push(`${path}.type is unsupported.`); return; }
   collectUnknownKeys(block, new Set([...common, ...(specific[block.type] || [])]), path, errors);
@@ -6406,7 +6418,8 @@ function validateDeckInput(deck) {
   collectUnknownKeys(deck, new Set(['format','version','meta','assets','slides']), 'deck', errors);
   if (deck?.format !== FORMAT) errors.push(`deck.format must be "${FORMAT}".`);
   if (Number(deck?.version) !== VERSION) errors.push(`deck.version must be ${VERSION}.`);
-  collectUnknownKeys(deck?.meta, new Set(['title','theme','palette','font','author','date','footer','pageNumbers','logo']), 'deck.meta', errors);
+  collectUnknownKeys(deck?.meta, new Set(['title','theme','palette','font','bib','author','date','footer','pageNumbers','logo']), 'deck.meta', errors);
+  if (deck?.meta?.bib != null && typeof deck.meta.bib !== 'string') errors.push('deck.meta.bib must be a string (.bib file paths, separated by commas).');
   if (deck?.assets != null && (typeof deck.assets !== 'object' || Array.isArray(deck.assets))) errors.push('deck.assets must be an object.');
   else Object.entries(deck?.assets || {}).forEach(([id,asset]) => collectUnknownKeys(asset, new Set(['name','type','data']), `deck.assets.${id}`, errors));
   if (!Array.isArray(deck?.slides) || !deck.slides.length) errors.push('deck.slides must be a non-empty array.');
@@ -6723,6 +6736,12 @@ function normalizeBlock(block) {
     case 'break': out.lines = Math.max(0, Number(out.lines) || 1); break;
     case 'website': out.src = String(out.src ?? ''); out.poster = String(out.poster ?? ''); break;
     case 'code': out.lang = String(out.lang ?? ''); out.content = String(out.content ?? ''); break;
+    case 'references':
+      /* A list of cited entries (see "Citations and references"); count: how many this block takes. */
+      if (!(typeof out.size === 'number' || ['big','normal','small','tiny'].includes(out.size))) out.size = 'small';
+      if (typeof out.size === 'number') out.size = Math.max(.2, Math.min(5, out.size));
+      if (Number.isInteger(Number(out.count)) && Number(out.count) > 0) out.count = Number(out.count); else delete out.count;
+      break;
     case 'comment':
       /* Every line a comment line, so the text form reads back as the same comment. */
       out.content = String(out.content ?? '').split('\n').map(line => isCommentLine(line) ? line.trim() : `// ${line.trim()}`.trimEnd()).join('\n');
@@ -6785,6 +6804,8 @@ function normalizeDeck(input) {
   deck.meta.theme = THEME_IDS.some(([id]) => id === deck.meta.theme) ? deck.meta.theme : DEFAULT_THEME;
   if (deck.meta.palette === DEFAULT_PALETTE || !PALETTE_IDS.some(([id]) => id === deck.meta.palette)) delete deck.meta.palette;
   if (deck.meta.font === DEFAULT_FONT || !FONT_IDS.some(([id]) => id === deck.meta.font)) delete deck.meta.font;
+  /* The bibliography (.bib paths); stored only when set, so other decks stay as they were. */
+  if (typeof deck.meta.bib === 'string' && deck.meta.bib.trim()) deck.meta.bib = deck.meta.bib.trim(); else delete deck.meta.bib;
   deck.meta.author = String(deck.meta.author ?? '');
   deck.meta.date = String(deck.meta.date ?? '');
   deck.meta.footer = String(deck.meta.footer ?? '');
@@ -7429,6 +7450,27 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       continue;
     }
 
+    if (directive.name === 'references') {
+      /* References(8; size=tiny): the next 8 cited entries; a bare References: shares the rest. */
+      if (directive.value.trim()) ctx.warnings.push(`Line ${lineNumber}: References: takes no text; "${directive.value.trim()}" was ignored.`);
+      let size = 'small', count = null;
+      valuePositionals.forEach(value => {
+        const word = value.toLowerCase();
+        if (/^\d+$/.test(word)) count = Number(word);
+        else if (['big','normal','small','tiny'].includes(word)) size = word;
+        else ctx.warnings.push(`Line ${lineNumber}: References(${value}) is not a count or a size; it was ignored.`);
+      });
+      if (parsedArgs.args.count && /^\d+$/.test(parsedArgs.args.count)) count = Number(parsedArgs.args.count);
+      const sizeArg = String(parsedArgs.args.size || '').toLowerCase();
+      if (['big','normal','small','tiny'].includes(sizeArg)) size = sizeArg;
+      else if (Number(sizeArg) > 0) size = Number(sizeArg);
+      const block = {type:'references', size, ...(count > 0 ? {count} : {}), ...props};
+      delete block.progressive;
+      blocks.push(block);
+      ctx.maxStep = Math.max(ctx.maxStep, maxStepInBlocks([block]));
+      continue;
+    }
+
     if (directive.name === 'break') {
       const block = {type:'break', lines:Math.max(0, Number(directive.value) || 1), ...props};
       delete block.progressive;
@@ -7565,6 +7607,9 @@ function renderBlockText(block, indent = 0) {
       break;
     }
     case 'break': lines.push(`${pad}Break${joinArgs('', commonArgs(block))}: ${block.lines}`); break;
+    case 'references':
+      lines.push(`${pad}References${joinArgs(block.count ? String(block.count) : '', commonArgs(block, block.size && block.size !== 'small' ? [`size=${block.size}`] : []))}:`);
+      break;
     case 'rule': lines.push(`${pad}Rule${joinArgs('', commonArgs(block))}:`); break;
     case 'website': {
       const extras = block.poster ? [`poster=${escapePipesOutsideMath(block.poster)}`] : [];
@@ -7683,7 +7728,10 @@ function runRoundTripSelfTest() {
         ['Name','Value'],['// Old | 1'],['\\// literal','2'],['A',{blocks:[{type:'text',size:'tiny',content:'Rich **cell**',step:0}]}],
         ['Spans','<'],['Two<br>lines','\\<']
       ]},
-      {type:'table',src:'tables/results.csv',widths:[2,1,1],headerRows:2,headerCols:0,columnAlign:['l','r','r'],step:1,rows:[]}
+      {type:'table',src:'tables/results.csv',widths:[2,1,1],headerRows:2,headerCols:0,columnAlign:['l','r','r'],step:1,rows:[]},
+      {type:'references',size:'small',count:6,step:1},
+      {type:'references',size:'tiny',align:'left',step:0},
+      {type:'references',size:.8,step:2,until:3}
     ]
   };
   const expected = normalizedBodyModel(fixture);
@@ -7906,6 +7954,756 @@ function noteMarkup(text) {
   return cleanText(text).split(/\n{2,}/).filter(part => part.trim()).map(part => `<p>${inlineMarkup(part.trim())}</p>`).join('');
 }
 
+/* ---------- Citations and references (BibTeX) ----------
+   Deck settings name a .bib file (meta.bib; several are separated by commas), resolved like an image
+   path. In slide text natbib's commands (\citet{key}, \citep[see][p.~3]{a,b}, \citeauthor{key}, ...)
+   become citations, each a link to the References slide that lists its entry, and [any text](cite:key)
+   links any text the same way. A References: block lists the cited entries; several References slides
+   share them in order. Labels, order and entries follow the apa-good BibTeX style (natbib, author-year)
+   that the paper uses, so the slides cite as the paper does; URLs are left out. The code is pure (no
+   page), so tools/pack-deck.mjs can run it in Node. */
+const BIB_MACROS = {jan:'Jan.', feb:'Feb.', mar:'Mar.', apr:'Apr.', may:'May', jun:'Jun.', jul:'Jul.', aug:'Aug.', sep:'Sep.', oct:'Oct.', nov:'Nov.', dec:'Dec.'};
+/* parseBibtex(text): {entries: Map(key -> {type, key, fields}), warnings}. Field names are lower case
+   and values raw LaTeX (@string macros and # joined, whitespace collapsed). The first of two entries
+   with one key wins, as in BibTeX. */
+function parseBibtex(text) {
+  const source = String(text ?? '');
+  const entries = new Map(), warnings = [];
+  const strings = {...BIB_MACROS};
+  let i = 0, current = '';
+  const fail = message => { throw new Error(message); };
+  const skipSpace = () => { while (i < source.length && /\s/.test(source[i])) i++; };
+  const braced = () => {
+    const start = i + 1;
+    for (let depth = 0; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}' && --depth === 0) { i++; return source.slice(start, i - 1); }
+    }
+    return fail('a { is never closed');
+  };
+  const quoted = () => {
+    const start = ++i;
+    for (let depth = 0; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}') depth--;
+      else if (source[i] === '"' && depth <= 0) { i++; return source.slice(start, i - 1); }
+    }
+    return fail('a " is never closed');
+  };
+  const value = () => {
+    const parts = [];
+    for (;;) {
+      skipSpace();
+      if (source[i] === '{') parts.push(braced());
+      else if (source[i] === '"') parts.push(quoted());
+      else {
+        const word = /^[^\s,#={}()"]+/.exec(source.slice(i, i + 200))?.[0];
+        if (!word) fail(`a value is missing before "${source.slice(i, i + 12)}"`);
+        i += word.length;
+        if (/^\d+$/.test(word)) parts.push(word);
+        else if (Object.hasOwn(strings, word.toLowerCase())) parts.push(strings[word.toLowerCase()]);
+        else { warnings.push(`${current ? `${current}: ` : ''}${word} has no braces or quotes and no @string defines it, so it was left out`); parts.push(''); }
+      }
+      skipSpace();
+      if (source[i] !== '#') return parts.join('').replace(/\s+/g, ' ').trim();
+      i++;
+    }
+  };
+  while ((i = source.indexOf('@', i)) >= 0) {
+    const start = i++;
+    try {
+      skipSpace();
+      const type = /^[A-Za-z]+/.exec(source.slice(i, i + 40))?.[0]?.toLowerCase();
+      if (!type) continue;
+      i += type.length;
+      skipSpace();
+      const open = source[i];
+      if (open !== '{' && open !== '(') continue;
+      const close = open === '{' ? '}' : ')';
+      if (type === 'comment') { if (open === '{') braced(); continue; }
+      i++;
+      skipSpace();
+      if (type === 'preamble' || type === 'string') {
+        if (type === 'string') {
+          const name = /^[^\s=#{}(),"]+/.exec(source.slice(i, i + 100))?.[0] || fail('@string has no name');
+          i += name.length;
+          skipSpace();
+          if (source[i] !== '=') fail(`@string ${name} has no =`);
+          i++;
+          strings[name.toLowerCase()] = value();
+        } else value();
+        skipSpace();
+        if (source[i] === close) i++;
+        continue;
+      }
+      const key = /^[^\s,{}()]*/.exec(source.slice(i, i + 300))[0];
+      i += key.length;
+      current = key;
+      skipSpace();
+      const fields = {};
+      while (i < source.length) {
+        if (source[i] === ',') { i++; skipSpace(); }
+        if (source[i] === close) { i++; break; }
+        const name = /^[A-Za-z0-9_:.+\/-]+/.exec(source.slice(i, i + 100))?.[0] || fail(`unexpected "${source.slice(i, i + 12)}"`);
+        i += name.length;
+        skipSpace();
+        if (source[i] !== '=') fail(`field ${name} has no =`);
+        i++;
+        const field = name.toLowerCase(), content = value();
+        if (!Object.hasOwn(fields, field)) fields[field] = content;
+        skipSpace();
+        if (source[i] !== ',' && source[i] !== close) fail(`a comma is missing after field ${name}`);
+      }
+      if (!key) warnings.push(`An @${type} entry has no key`);
+      else if (entries.has(key)) warnings.push(`${key} is defined twice; the first one is used`);
+      else entries.set(key, {type, key, fields});
+    } catch (error) {
+      warnings.push(`Line ${source.slice(0, start).split('\n').length}: ${error.message}; that entry was skipped`);
+      i = start + 1;
+    }
+    current = '';
+  }
+  return {entries, warnings};
+}
+
+/* LaTeX in BibTeX fields, as text: accents and special letters become Unicode, -- and --- dashes,
+   ~ a no-break space, \emph{} and {\em } italics, \textbf{} bold, $math$ stays for MathJax, and other
+   commands leave their argument. latexPieces keeps track of which characters a change of case may
+   touch, BibTeX's rule: text in braces is protected, except a {\...} group at the top level (a
+   "special character"), and math is never changed. */
+const LATEX_ACCENTS = {"'":'́', '`':'̀', '^':'̂', '"':'̈', '~':'̃', '=':'̄', '.':'̇',
+  u:'̆', v:'̌', H:'̋', c:'̧', k:'̨', r:'̊', d:'̣', b:'̱'};
+const LATEX_SYMBOLS = {ss:'ß', o:'ø', O:'Ø', ae:'æ', AE:'Æ', oe:'œ', OE:'Œ', aa:'å', AA:'Å', l:'ł', L:'Ł', i:'ı', j:'ȷ',
+  dh:'ð', DH:'Ð', th:'þ', TH:'Þ', ng:'ŋ', NG:'Ŋ', dj:'đ', DJ:'Đ', S:'§', P:'¶', copyright:'©', pounds:'£', euro:'€', texteuro:'€',
+  textendash:'–', textemdash:'—', ldots:'…', dots:'…', textellipsis:'…', textquoteleft:'‘', textquoteright:'’',
+  textquotedblleft:'“', textquotedblright:'”', textasciitilde:'~', textbackslash:'\\', textunderscore:'_', textbar:'|',
+  textless:'<', textgreater:'>', textregistered:'®', texttrademark:'™', textdegree:'°', guillemotleft:'«', guillemotright:'»',
+  textsection:'§', textperiodcentered:'·', nobreakspace:' ', '&':'&', '%':'%', '$':'$', '#':'#', '_':'_', '{':'{', '}':'}',
+  ' ':' ', ',':' ', '\\':' ', '-':'', '/':'', '@':''};
+const LATEX_ITALIC = new Set(['emph', 'textit', 'textsl', 'mathit']);
+const LATEX_BOLD = new Set(['textbf', 'mathbf']);
+const LATEX_ITALIC_SWITCHES = new Set(['em', 'it', 'sl', 'itshape', 'slshape']);
+const LATEX_BOLD_SWITCHES = new Set(['bf', 'bfseries']);
+const LATEX_DROPPED = new Set(['noopsort', 'nocite', 'label', 'index']);
+function latexPieces(raw) {
+  const src = String(raw ?? '');
+  const out = [];
+  let i = 0;
+  const emit = (t, c, extra = {}) => { if (t) out.push({t, c, ...extra}); };
+  const mark = t => out.push({t, c:false, m:true});
+  const groupRaw = () => {
+    const start = i + 1;
+    for (let depth = 0; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) { i++; return src.slice(start, i - 1); }
+    }
+    return src.slice(start);
+  };
+  const mathEnd = start => {
+    if (src[start + 1] === '$') { const close = src.indexOf('$$', start + 2); return close < 0 ? -1 : close + 2; }
+    for (let j = start + 1; j < src.length; j++) {
+      if (src[j] === '\\') { j++; continue; }
+      if (src[j] === '$') return j + 1;
+    }
+    return -1;
+  };
+  const command = (depth, caseable, closers) => {
+    i++;
+    let name;
+    if (/[A-Za-z]/.test(src[i] || '')) {
+      name = /^[A-Za-z]+/.exec(src.slice(i, i + 40))[0];
+      i += name.length;
+      while (src[i] === ' ') i++;
+    } else name = src[i++] || '';
+    /* A braced argument at the top level is protected; inside a special character it is not. */
+    const argCase = depth === 0 ? false : caseable;
+    if (Object.hasOwn(LATEX_ACCENTS, name)) {
+      let base = '', baseCase = caseable;
+      if (src[i] === '{') { base = latexPieces(groupRaw()).filter(piece => !piece.m).map(piece => piece.t).join(''); baseCase = argCase; }
+      else if (src[i] === '\\') {
+        const next = /^\\([A-Za-z]+|.)/.exec(src.slice(i, i + 20));
+        i += next[0].length;
+        base = LATEX_SYMBOLS[next[1]] ?? next[1];
+      } else if (i < src.length) base = src[i++];
+      base = base.replace(/^ı/, 'i').replace(/^ȷ/, 'j');
+      emit(base ? (base[0] + LATEX_ACCENTS[name] + base.slice(1)).normalize('NFC') : '', baseCase);
+      return;
+    }
+    if (Object.hasOwn(LATEX_SYMBOLS, name)) {
+      emit(LATEX_SYMBOLS[name], caseable);
+      if (/^[A-Za-z]/.test(name) && src[i] === '{' && src[i + 1] === '}') i += 2;
+      return;
+    }
+    if (name === 'url' || name === 'nolinkurl' || name === 'path') { if (src[i] === '{') emit(groupRaw(), false); return; }
+    if (name === 'href') {
+      if (src[i] === '{') groupRaw();
+      while (src[i] === ' ') i++;
+      if (src[i] === '{') { i++; run(depth + 1, argCase, true); }
+      return;
+    }
+    if (LATEX_DROPPED.has(name)) { if (src[i] === '{') groupRaw(); return; }
+    if (LATEX_ITALIC_SWITCHES.has(name) || LATEX_BOLD_SWITCHES.has(name)) {
+      const marker = LATEX_ITALIC_SWITCHES.has(name) ? '*' : '**';
+      mark(marker);
+      closers.push(marker);
+      return;
+    }
+    /* \emph{x}, \textbf{x}; any other command keeps its argument's text (\textsc{x}, \mbox{x}). */
+    if (src[i] === '{') {
+      const marker = LATEX_ITALIC.has(name) ? '*' : LATEX_BOLD.has(name) ? '**' : '';
+      i++;
+      if (marker) mark(marker);
+      run(depth + 1, argCase, true);
+      if (marker) mark(marker);
+    }
+  };
+  function run(depth, caseable, insideGroup) {
+    const closers = [];
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '}') { i++; if (insideGroup) break; continue; }
+      if (ch === '{') {
+        i++;
+        run(depth + 1, depth === 0 && src[i] === '\\' ? caseable : (depth === 0 ? false : caseable), true);
+        continue;
+      }
+      if (ch === '$') {
+        const end = mathEnd(i);
+        if (end > 0) { emit(src.slice(i, end), false, {math:true}); i = end; continue; }
+      }
+      if (ch === '\\') { command(depth, caseable, closers); continue; }
+      if (ch === '~') { emit(' ', false); i++; continue; }
+      if (ch === '-' && src[i + 1] === '-') {
+        const em = src[i + 2] === '-';
+        emit(em ? '—' : '–', false);
+        i += em ? 3 : 2;
+        continue;
+      }
+      if (ch === '`') { const double = src[i + 1] === '`'; emit(double ? '“' : '‘', false); i += double ? 2 : 1; continue; }
+      if (ch === "'" && src[i + 1] === "'") { emit('”', false); i += 2; continue; }
+      emit(ch, caseable);
+      i++;
+    }
+    closers.reverse().forEach(mark);
+  }
+  run(0, true, false);
+  return out;
+}
+/* BibTeX's change.case$: 'l' lowers every letter it may change; 't' (titles, sentence case) keeps
+   the first character and the first one after a colon and a space. */
+function bibChangeCase(pieces, mode) {
+  let seen = false, colon = false, white = false;
+  for (const piece of pieces) {
+    if (piece.m) continue;
+    let text = '';
+    for (const ch of piece.t) {
+      const keep = mode === 't' && (!seen || (colon && white));
+      text += piece.c && !keep ? ch.toLowerCase() : ch;
+      seen = true;
+      const isWhite = /\s/.test(ch);
+      if (ch === ':') colon = true;
+      else if (!isWhite) colon = false;
+      white = isWhite;
+    }
+    piece.t = text;
+  }
+  return pieces;
+}
+/* Text for slide markup: the characters the inline renderer treats as markup are escaped. */
+const escapeSlideText = text => String(text ?? '').replace(/[\\*_$|]/g, '\\$&');
+/* raw LaTeX -> slide markup; case 't' or 'l' changes case as BibTeX does, italic wraps it in *...*
+   (dropping italics inside, which LaTeX would set upright). */
+function bibMarkup(raw, {caseMode = '', italic = false} = {}) {
+  const pieces = latexPieces(raw);
+  if (caseMode) bibChangeCase(pieces, caseMode);
+  let out = '';
+  pieces.forEach(piece => {
+    if (piece.m) { if (!(italic && piece.t === '*')) out += piece.t; }
+    else out += piece.math ? piece.t : escapeSlideText(piece.t);
+  });
+  out = out.trim();
+  return italic && out ? `*${out}*` : out;
+}
+function bibPlain(raw) { return latexPieces(raw).filter(piece => !piece.m).map(piece => piece.t).join('').trim(); }
+const BIB_FOLD = {ß:'ss', ø:'o', Ø:'o', æ:'ae', Æ:'ae', œ:'oe', Œ:'oe', ł:'l', Ł:'l', đ:'d', Đ:'d', ð:'d', Ð:'d', þ:'th', Þ:'th', ı:'i', ȷ:'j', ŋ:'n', Ŋ:'n'};
+/* BibTeX's purify$ then lower case, for sorting: letters, digits and spaces only. */
+function bibSortify(text) {
+  return String(text ?? '').normalize('NFD').replace(/\p{M}+/gu, '').replace(/[ßøØæÆœŒłŁđĐðÐþÞıȷŋŊ]/g, ch => BIB_FOLD[ch])
+    .replace(/[-~ ]/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, '').toLowerCase();
+}
+
+/* Names, as BibTeX reads them: "First von Last", "von Last, First" or "von Last, Jr, First",
+   separated by "and"; braces protect a part ({World Bank}). */
+function splitAtDepthZero(text, isSeparator) {
+  const parts = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && isSeparator(text[i])) { parts.push(text.slice(start, i)); start = i + 1; }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+function splitBibNames(raw) {
+  const text = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  const names = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && text.slice(i, i + 5).toLowerCase() === ' and ') { names.push(text.slice(start, i)); i += 4; start = i + 1; }
+  }
+  names.push(text.slice(start));
+  return names.map(name => name.trim()).filter(Boolean);
+}
+const BIB_FOREIGN_LETTERS = new Set(['o', 'O', 'l', 'L', 'ae', 'AE', 'oe', 'OE', 'aa', 'AA', 'ss', 'i', 'j']);
+/* A name token is "lower" (a von particle) when its first letter at brace depth 0 is lower case. */
+function bibTokenCase(token) {
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (ch === '{') {
+      if (token[i + 1] !== '\\') return 'none';
+      const control = /^\{\\([A-Za-z]+|.)\s*\{?\s*(\p{L})?/u.exec(token.slice(i));
+      const letter = control && (BIB_FOREIGN_LETTERS.has(control[1]) ? control[1][0] : control[2]);
+      return letter ? (letter === letter.toLowerCase() ? 'lower' : 'upper') : 'none';
+    }
+    if (ch === '\\') { i += /^\\([A-Za-z]+|.)/.exec(token.slice(i))?.[0].length - 1 || 0; continue; }
+    if (/\p{L}/u.test(ch)) return ch === ch.toLowerCase() && ch !== ch.toUpperCase() ? 'lower' : 'upper';
+  }
+  return 'none';
+}
+function parseBibName(raw) {
+  const tokens = part => splitAtDepthZero(part.trim(), ch => /[\s~]/.test(ch)).filter(Boolean);
+  const parts = splitAtDepthZero(String(raw ?? ''), ch => ch === ',').map(part => part.trim());
+  const name = {first: [], von: [], last: [], jr: []};
+  const isVon = token => bibTokenCase(token) === 'lower';
+  if (parts.length === 1) {
+    const words = tokens(parts[0]);
+    if (!words.length) return name;
+    let vonStart = words.findIndex((word, index) => index < words.length - 1 && isVon(word));
+    if (vonStart < 0) { name.first = words.slice(0, -1); name.last = words.slice(-1); return name; }
+    let vonEnd = words.length - 1;
+    while (vonEnd > vonStart && !isVon(words[vonEnd - 1])) vonEnd--;
+    name.first = words.slice(0, vonStart);
+    name.von = words.slice(vonStart, vonEnd);
+    name.last = words.slice(vonEnd);
+    return name;
+  }
+  const words = tokens(parts[0]);
+  let vonEnd = words.length - 1;
+  while (vonEnd > 0 && !isVon(words[vonEnd - 1])) vonEnd--;
+  name.von = words.slice(0, Math.max(0, vonEnd));
+  name.last = words.slice(Math.max(0, vonEnd));
+  if (parts.length === 2) name.first = tokens(parts[1]);
+  else { name.jr = tokens(parts[1]); name.first = tokens(parts.slice(2).join(',')); }
+  return name;
+}
+/* Initials of first names: "Michael L." -> "M. L.", "Jean-Pierre" -> "J.-P." (dots false: "M L"). */
+function bibInitials(tokens, {dots = true} = {}) {
+  return tokens.map(token => {
+    const plain = bibPlain(token);
+    if (/^(?:\p{L}\.)+$/u.test(plain)) return [...plain.matchAll(/\p{L}/gu)].map(match => match[0] + (dots ? '.' : '')).join(dots ? ' ' : ' ');
+    return plain.split('-').filter(Boolean).map(part => {
+      const letter = /\p{L}\p{M}*/u.exec(part)?.[0] || part[0] || '';
+      return letter + (dots ? '.' : '');
+    }).join('-');
+  }).filter(Boolean).join(dots ? ' ' : ' ');
+}
+const bibLastName = (name, render = bibMarkup) => render([...name.von, ...name.last].join(' '));
+/* "{vv~}{ll}{, f.}{, jj}": Anderson, M. L. */
+function bibNameReversed(name) {
+  let text = bibLastName(name);
+  if (name.first.length) text += `, ${escapeSlideText(bibInitials(name.first))}`;
+  if (name.jr.length) text += `, ${bibMarkup(name.jr.join(' '))}`;
+  return text;
+}
+/* "{f.~}{vv~}{ll}{, jj}": C. F. Manski (editors in a book title). */
+function bibNameForward(name) {
+  const text = [name.first.length ? escapeSlideText(bibInitials(name.first)) : '', bibLastName(name)].filter(Boolean).join(' ');
+  return name.jr.length ? `${text}, ${bibMarkup(name.jr.join(' '))}` : text;
+}
+/* apa-good's format.names: "A, B, & C", with "et al." for "and others". */
+function bibNameList(raw, format) {
+  const names = splitBibNames(raw);
+  let out = '';
+  names.forEach((name, index) => {
+    const text = name === 'others' ? 'others' : format(parseBibName(name));
+    if (index === 0) out = text;
+    else if (index < names.length - 1) out += `, ${text}`;
+    else out += name === 'others' ? ', et al.' : `, & ${text}`;
+  });
+  return out;
+}
+/* Citation labels: short "A", "A & B", "A et al."; full (starred commands) "A, B, & C". */
+function bibShortNames(raw, render = bibMarkup) {
+  const names = splitBibNames(raw);
+  if (!names.length) return '';
+  const first = bibLastName(parseBibName(names[0]), render);
+  if (names.length > 2 || names[1] === 'others') return `${first} et al.`;
+  return names.length === 2 ? `${first} & ${bibLastName(parseBibName(names[1]), render)}` : first;
+}
+function bibFullNames(raw) {
+  const names = splitBibNames(raw);
+  let out = '';
+  names.forEach((name, index) => {
+    const text = name === 'others' ? 'others' : bibLastName(parseBibName(name));
+    if (index === 0) out = text;
+    else if (index < names.length - 1) out += `, ${text}`;
+    else out += name === 'others' ? ' et al.' : `${names.length > 2 ? ',' : ''} & ${text}`;
+  });
+  return out;
+}
+function bibSortNames(raw) {
+  const names = splitBibNames(raw);
+  return names.map((name, index) => {
+    if (index > 0 && index === names.length - 1 && name === 'others') return 'zzzzz';
+    const parsed = parseBibName(name);
+    let text = parsed.von.length ? `${bibPlain(parsed.von.join(' '))} ` : '';
+    text += bibPlain(parsed.last.join(' '));
+    if (parsed.first.length) text += `  ${bibInitials(parsed.first, {dots:false})}`;
+    if (parsed.jr.length) text += `  ${bibPlain(parsed.jr.join(' '))}`;
+    return bibSortify(text);
+  }).join('   ');
+}
+
+/* One entry's labels and sort keys (calc.label, presort and bib.sort.order in apa-good). Books
+   fall back on their editors, proceedings use them, and an entry with no names uses its key field
+   or the first three characters of its citation key. */
+function bibItem(entry) {
+  const f = entry.fields, type = entry.type;
+  const names = type === 'proceedings' ? f.editor : (f.author || (type === 'book' || type === 'inbook' ? f.editor : ''));
+  const keyName = f.key ? bibMarkup(f.key) : escapeSlideText(entry.key.slice(0, 3));
+  const year = f.year ? bibPlain(f.year) : (/\d{4}/.exec(f.date || '')?.[0] || '');
+  const shortPlain = names ? bibShortNames(names, bibPlain) : (f.key ? bibPlain(f.key) : entry.key.slice(0, 3));
+  const label = `${shortPlain}(${year && (names || !f.key) ? year : ''}`;
+  const sortNames = names ? bibSortNames(names) : (f.key ? bibSortify(bibPlain(f.key)) : '');
+  let title = String(f.title || '');
+  for (const word of ['The ', 'An ', 'A ']) if (title.startsWith(word)) title = title.slice(word.length);
+  const sortTitle = bibSortify(bibPlain(title));
+  return {
+    key: entry.key, entry, year, extra: '', label,
+    short: names ? bibShortNames(names) : keyName,
+    full: names ? bibFullNames(names) : keyName,
+    presort: `${bibSortify(label)}    ${sortNames}    ${sortTitle}`,
+    sortKey: `${sortNames}    ${bibSortify(year)}    ${sortTitle}`
+  };
+}
+
+/* apa-good's entry layout. The writer copies BibTeX's output.state machine: items in one block are
+   joined by commas, blocks by periods, and the date follows the names directly. */
+function bibWriter() {
+  let text = '', previous = '', state = 'before';
+  const period = value => /[.?!]\**$/.test(value) ? value : `${value}.`;
+  return {
+    output(value) {
+      if (!value) return;
+      if (state === 'mid') text += `${previous}, `;
+      else if (state === 'block' || state === 'sentence') text += `${period(previous)} `;
+      else text += previous;
+      state = 'mid';
+      previous = value;
+    },
+    newBlock() { if (state !== 'before') state = 'block'; },
+    newSentence() { if (state !== 'block' && state !== 'before') state = 'sentence'; },
+    addBlank() { previous += ' '; state = 'before'; },
+    date(year) { state = 'before'; return ` (${year})`; },
+    get mid() { return state === 'mid'; },
+    finish() { return period(text + previous).replace(/ {2,}/g, ' ').trim(); }
+  };
+}
+const BIB_TYPE_ALIASES = {conference:'inproceedings', report:'techreport', thesis:'phdthesis', collection:'book', mvbook:'book', reference:'book',
+  mvcollection:'book', inreference:'incollection', online:'misc', electronic:'misc', www:'misc', software:'misc', dataset:'misc'};
+function formatBibEntry(entry, yearLabel) {
+  const f = entry.fields, type = BIB_TYPE_ALIASES[entry.type] || entry.type;
+  const w = bibWriter();
+  const tie = value => (bibPlain(value).length < 3 ? ' ' : ' ');
+  const has = field => !!String(f[field] || '').trim();
+  const text = (field, options) => has(field) ? bibMarkup(f[field], options) : '';
+  const dashed = value => String(value).replace(/(?<!-)-(?!-)/g, '--');
+  const editorCount = () => splitBibNames(f.editor).length;
+  const authors = () => has('author') ? bibNameList(f.author, bibNameReversed) : '';
+  const keyIfNoAuthor = () => { if (!has('author')) w.output(text('key')); };
+  const date = () => w.output(w.date(yearLabel ? escapeSlideText(yearLabel) : '????'));
+  const title = () => text('title', {caseMode:'t'});
+  const btitle = () => text('title', {italic:true});
+  const editors = () => has('editor') ? `${bibNameList(f.editor, bibNameReversed)} (${editorCount() > 1 ? 'Eds.' : 'Ed.'})` : '';
+  const pages = () => {
+    if (!has('pages')) return '';
+    const multi = /[-,+]/.test(f.pages);
+    return `(${multi ? 'pp.' : 'p.'}${tie(f.pages)}${bibMarkup(dashed(f.pages))})`;
+  };
+  const volNumPages = () => {
+    let out = has('volume') ? `*${bibMarkup(f.volume)}*` : '';
+    if (has('number')) out += `(${bibMarkup(f.number)})`;
+    if (!has('pages')) return out;
+    return out ? `${out}, ${bibMarkup(dashed(f.pages))}` : pages();
+  };
+  const bvolume = () => {
+    if (!has('volume')) return '';
+    return `vol.${tie(f.volume)}${bibMarkup(f.volume)}${has('series') ? ` of ${text('series', {italic:true})}` : ''}`;
+  };
+  const numberSeries = () => {
+    if (has('volume')) return '';
+    if (!has('number')) return text('series');
+    if (!has('series')) return text('number');
+    return `${w.mid ? 'no.' : 'No.'}${tie(f.number)}${bibMarkup(f.number)} in ${text('series')}`;
+  };
+  const edition = () => has('edition') ? `${text('edition', {caseMode: w.mid ? 'l' : 't'})} ed.` : '';
+  const chapterPages = () => {
+    if (!has('chapter')) return pages();
+    const label = has('type') ? text('type', {caseMode:'l'}) : 'chap.';
+    return `${label}${tie(f.chapter)}${bibMarkup(f.chapter)}${has('pages') ? `, ${pages()}` : ''}`;
+  };
+  const inEdBooktitle = () => {
+    if (!has('booktitle')) return '';
+    const eds = has('editor') ? `${bibNameList(f.editor, bibNameForward)} (${editorCount() > 1 ? 'Eds.' : 'Ed.'}) ` : '';
+    return `In ${eds}${text('booktitle', {italic:true})}`;
+  };
+  const orgOrPub = name => {
+    const address = text('address');
+    return name ? `${address}${address ? ': ' : ''}${name}` : address;
+  };
+  const publisherAddress = () => orgOrPub(text('publisher'));
+  const organizationAddress = () => orgOrPub(text('organization'));
+  const note = () => {
+    if (!has('note')) return '';
+    const value = bibMarkup(f.note);
+    if (/^\s*\{/.test(f.note)) return value;
+    return value.replace(/^([^\p{L}]*)(\p{L})/u, (_, before, letter) => before + (w.mid ? letter.toLowerCase() : letter.toUpperCase()));
+  };
+  const thesis = fallback => has('type') ? text('type', {caseMode:'t'}) : fallback;
+  const trNumber = () => {
+    const kind = has('type') ? f.type : 'Tech. Rep.';
+    return has('number') ? `${bibMarkup(kind)}${tie(f.number)}${bibMarkup(f.number)}` : bibMarkup(kind, {caseMode:'t'});
+  };
+  const ending = () => { w.newBlock(); w.output(note()); };
+  const standard = () => { w.output(authors()); keyIfNoAuthor(); date(); w.newBlock(); };
+  switch (type) {
+    case 'article':
+      standard(); w.output(title()); w.newBlock();
+      w.output(text('journal', {italic:true})); w.output(volNumPages()); ending();
+      break;
+    case 'book': case 'inbook':
+      if (has('author')) w.output(authors());
+      else { w.output(editors()); if (!has('editor')) w.output(text('key')); if (type === 'book') w.addBlank(); }
+      date(); w.newBlock(); w.output(btitle()); w.output(bvolume());
+      if (type === 'inbook') w.output(chapterPages());
+      w.newBlock(); w.output(numberSeries()); w.newSentence(); w.output(publisherAddress()); w.output(edition()); ending();
+      break;
+    case 'booklet':
+      standard(); w.output(title()); w.newBlock(); w.output(text('howpublished')); w.output(text('address')); ending();
+      break;
+    case 'incollection':
+      standard(); w.output(title()); w.newBlock();
+      w.output(inEdBooktitle()); w.output(bvolume()); w.output(numberSeries()); w.output(chapterPages());
+      w.newSentence(); w.output(publisherAddress()); w.output(edition()); ending();
+      break;
+    case 'inproceedings':
+      standard(); w.output(title()); w.newBlock();
+      w.output(inEdBooktitle()); w.output(bvolume()); w.output(numberSeries()); w.output(pages()); w.newSentence();
+      if (has('publisher')) { w.output(text('organization')); w.output(publisherAddress()); } else w.output(organizationAddress());
+      ending();
+      break;
+    case 'manual':
+      standard(); w.output(btitle());
+      if (has('organization') || has('address')) w.newBlock();
+      w.output(text('organization')); w.output(text('address')); w.output(edition()); ending();
+      break;
+    case 'mastersthesis': case 'phdthesis':
+      standard(); w.output(btitle()); w.newBlock();
+      w.output(thesis(type === 'phdthesis' ? 'Ph.D. thesis' : "Master's thesis")); w.output(text('school')); w.output(text('address')); ending();
+      break;
+    case 'proceedings':
+      w.output(editors()); if (!has('editor')) w.output(text('key'));
+      date(); w.newBlock(); w.output(btitle()); w.output(bvolume()); w.output(numberSeries()); w.newSentence();
+      if (has('publisher')) { w.output(text('organization')); w.output(publisherAddress()); } else w.output(organizationAddress());
+      ending();
+      break;
+    case 'techreport':
+      standard(); w.output(title()); w.newBlock();
+      w.output(trNumber()); w.output(text('institution')); w.output(text('address')); ending();
+      break;
+    case 'unpublished':
+      standard(); w.output(title()); ending();
+      break;
+    default:
+      standard(); w.output(title()); w.newBlock(); w.output(text('howpublished')); ending();
+  }
+  return w.finish();
+}
+
+/* The cited entries, labelled, sorted and formatted: {items, byKey, find(key), unknown}. keys are the
+   citation keys in any order ('*' = every entry, as \nocite{*}); a key matches regardless of case
+   when no entry has it exactly. Equal labels get a, b, ... in apa-good's order (2021a, 2021b). */
+function bibliographyModel(entries, keys) {
+  const lower = new Map();
+  entries.forEach((entry, key) => { if (!lower.has(key.toLowerCase())) lower.set(key.toLowerCase(), key); });
+  const find = key => entries.has(key) ? key : (lower.get(String(key).toLowerCase()) || '');
+  const chosen = new Set(), unknown = [];
+  for (const key of keys.includes('*') ? [...entries.keys(), ...keys] : keys) {
+    if (key === '*') continue;
+    const found = find(key);
+    if (found) chosen.add(found);
+    else if (!unknown.includes(key)) unknown.push(key);
+  }
+  const compare = name => (a, b) => (a[name] < b[name] ? -1 : a[name] > b[name] ? 1 : 0);
+  const items = [...chosen].map(key => bibItem(entries.get(key))).sort(compare('presort'));
+  let lastLabel = null, lastExtra = 0;
+  items.forEach(item => {
+    if (item.label === lastLabel) item.extra = String.fromCharCode(++lastExtra);
+    else { lastExtra = 97; lastLabel = item.label; }
+  });
+  for (let index = items.length - 1, next = ''; index >= 0; index--) {
+    if (next === 'b') items[index].extra = 'a';
+    next = items[index].extra;
+  }
+  items.sort(compare('sortKey'));
+  items.forEach(item => {
+    item.yearLabel = item.year + item.extra;
+    item.markup = formatBibEntry(item.entry, item.yearLabel);
+  });
+  return {items, byKey: new Map(items.map(item => [item.key, item])), find, unknown};
+}
+/* A BibTeX file of just these entries and the fields the references use, for a portable copy (no
+   abstracts, file paths or notes to self). */
+const BIB_PORTABLE_FIELDS = ['author', 'editor', 'title', 'booktitle', 'journal', 'year', 'date', 'volume', 'number', 'pages', 'chapter',
+  'edition', 'series', 'publisher', 'address', 'institution', 'school', 'organization', 'howpublished', 'type', 'note', 'key'];
+function bibtexSubset(entries, keys) {
+  const model = bibliographyModel(entries, keys);
+  return model.items.map(({entry}) => {
+    const fields = BIB_PORTABLE_FIELDS.filter(field => String(entry.fields[field] || '').trim()).map(field => `  ${field} = {${entry.fields[field]}}`);
+    return `@${entry.type}{${entry.key},\n${fields.join(',\n')}\n}\n`;
+  }).join('\n');
+}
+
+/* Citation commands in slide text. A doubled backslash (\\citet) is a literal one. */
+const CITE_RE = /(?<!\\)\\(cite|citet|citep|citealt|citealp|citeauthor|citeyear|citeyearpar|Cite|Citet|Citep|Citealt|Citealp|Citeauthor|nocite)(\*?)((?:\[[^\[\]\n]*\]){0,2})\{([^{}\n]*)\}/g;
+const CITE_LINK_RE = /\[([^\[\]\n]*)\]\(cite:([^()\s]+)\)/g;
+function citationKeysIn(text) {
+  const source = String(text ?? '');
+  if (!/cite/i.test(source)) return [];
+  const keys = [];
+  for (const match of source.matchAll(CITE_RE)) match[4].split(',').map(key => key.trim()).filter(Boolean).forEach(key => keys.push(key));
+  for (const match of source.matchAll(CITE_LINK_RE)) keys.push(match[2]);
+  return keys;
+}
+/* Replaces citations with their text. lookup(key) gives {short, full, year, target} (target: the
+   References slide's id, or '' for no link) or null for an unknown key, shown as **key?**. */
+function expandCitations(text, lookup, {links = true} = {}) {
+  const source = String(text ?? '');
+  if (!/cite/i.test(source)) return source;
+  const link = (label, target) => links && target ? `[${label}](#${target})` : label;
+  const capitalize = value => value.replace(/^([^\p{L}]*)(\p{L})/u, (_, before, letter) => before + letter.toUpperCase());
+  const missing = cite => `**${escapeSlideText(cite.key)}?**`;
+  const expanded = source.replace(CITE_RE, (whole, command, star, options, list) => {
+    const kind = command.toLowerCase();
+    if (kind === 'nocite') return '';
+    const notes = [...options.matchAll(/\[([^\]]*)\]/g)].map(match => bibMarkup(match[1]));
+    const [pre, post] = notes.length === 2 ? notes : ['', notes[0] || ''];
+    const cites = list.split(',').map(key => key.trim()).filter(Boolean).map(key => {
+      const info = lookup(key);
+      if (!info) return {key, missing:true};
+      const author = star ? info.full : info.short;
+      return {key, author: command[0] === 'C' ? capitalize(author) : author, year: info.year, target: info.target};
+    });
+    if (!cites.length) return whole;
+    /* natbib joins neighbouring citations of the same authors: (Berry et al., 1995, 1999), and of the
+       same year too: 2021a,b. */
+    const groups = [];
+    cites.forEach(cite => {
+      const group = groups[groups.length - 1];
+      if (!cite.missing && group && !group[0].missing && group[0].author === cite.author) group.push(cite);
+      else groups.push([cite]);
+    });
+    const years = group => group.map((cite, index) => {
+      const previous = group[index - 1];
+      const base = cite.year.replace(/[a-z]$/, '');
+      const sameYear = previous && /[a-z]$/.test(cite.year) && /[a-z]$/.test(previous.year) && previous.year.replace(/[a-z]$/, '') === base;
+      return {cite, text: sameYear ? cite.year.slice(-1) : cite.year, separator: index === 0 ? '' : (sameYear ? ',' : ', ')};
+    });
+    const before = pre ? `${pre} ` : '';
+    const after = post ? `, ${post}` : '';
+    if (kind === 'citeauthor') return groups.map(group => group[0].missing ? missing(group[0]) : link(group[0].author, group[0].target)).join(', ');
+    if (kind === 'citeyear' || kind === 'citeyearpar') {
+      const body = cites.map(cite => cite.missing ? missing(cite) : link(cite.year, cite.target)).join(', ');
+      return kind === 'citeyear' ? body : `(${before}${body}${after})`;
+    }
+    const textual = kind === 'cite' || kind === 'citet' || kind === 'citealt';
+    const parens = kind === 'cite' || kind === 'citet' || kind === 'citep';
+    const formatted = groups.map((group, groupIndex) => {
+      if (group[0].missing) return missing(group[0]);
+      const last = groupIndex === groups.length - 1;
+      return years(group).map(({cite, text: year, separator}, index) => {
+        let label = index === 0 ? `${cite.author}${textual ? (parens ? ' (' : ' ') : ', '}${year}` : year;
+        if (textual && parens && index === group.length - 1) label += `${last ? after : ''})`;
+        return separator + link(label, cite.target);
+      }).join('');
+    }).join('; ');
+    if (textual) return `${before}${formatted}${parens ? '' : after}`;
+    return parens ? `(${before}${formatted}${after})` : `${before}${formatted}${after}`;
+  });
+  return expanded.replace(CITE_LINK_RE, (whole, label, key) => {
+    const info = lookup(key);
+    return info?.target && links ? `[${label}](#${info.target})` : label;
+  });
+}
+/* The texts of a slide that show (title, text, lists, quotes, table cells, header, aside), without
+   comment lines; code and notes are left out. */
+const withoutCommentLines = text => String(text ?? '').split('\n').filter(line => !isCommentLine(line)).join('\n');
+function slideTexts(slide, visit) {
+  const walk = blocks => (blocks || []).forEach(block => {
+    if (!block) return;
+    if (['title', 'text', 'quote'].includes(block.type)) visit(block.content);
+    if (block.type === 'quote') visit(block.source);
+    if (block.type === 'list') (block.items || []).forEach(item => visit(item?.content));
+    if (block.type === 'columns') (block.columns || []).forEach(column => walk(column?.blocks));
+    if (block.type === 'table') (block.rows || []).forEach(row => {
+      if (!Array.isArray(row) || isCommentRow(row)) return;
+      row.forEach(cell => { if (typeof cell === 'string') visit(cell); else if (cell && Array.isArray(cell.blocks)) walk(cell.blocks); });
+    });
+  });
+  visit(slide?.header);
+  visit(slide?.aside);
+  walk(slide?.blocks);
+}
+function slideCitationKeys(slide) {
+  const keys = [];
+  slideTexts(slide, text => { if (text && /cite/i.test(text)) keys.push(...citationKeysIn(withoutCommentLines(text))); });
+  return keys;
+}
+/* Citation keys of the whole deck, in order; hidden slides only when asked (a portable copy keeps
+   their entries, so they can be shown again). */
+function deckCitationKeys(deck, {hidden = false} = {}) {
+  return (deck?.slides || []).filter(slide => hidden || !slide?.hidden).flatMap(slideCitationKeys);
+}
+/* The References blocks of a slide, in order (columns included). */
+function slideReferenceBlocks(slide) {
+  const found = [];
+  const walk = blocks => (blocks || []).forEach(block => {
+    if (block?.type === 'references') found.push(block);
+    if (block?.type === 'columns') (block.columns || []).forEach(column => walk(column?.blocks));
+  });
+  walk(slide?.blocks);
+  return found;
+}
+/* How many entries each References block lists: a count of its own (References(8):), and the rest
+   shared evenly by the blocks without one, earlier ones taking one more. With every block counted,
+   the last takes what is left over. Returns [from, to) for each block. */
+function splitReferences(total, counts) {
+  const fixed = counts.reduce((sum, count) => sum + (count || 0), 0);
+  const shared = counts.filter(count => !count).length;
+  const rest = Math.max(0, total - fixed);
+  let start = 0, sharedIndex = 0;
+  return counts.map((count, index) => {
+    let size = count || (Math.floor(rest / shared) + (sharedIndex++ < rest % shared ? 1 : 0));
+    if (!shared && index === counts.length - 1) size = Math.max(size, total - start);
+    const range = [Math.min(start, total), Math.min(start + size, total)];
+    start += size;
+    return range;
+  });
+}
+
 /* modernslides:parser-end */
 
 /* ---------- Renaming a slide ---------- */
@@ -7993,11 +8791,18 @@ function commitEditor({record = true, rerender = true} = {}) {
   if (record) pushUndo();
   const index = state.deck.slides.findIndex(slide => slide.id === oldSlide.id);
   state.deck.slides[index] = newSlide;
+  /* Citation warnings read the whole deck, which only now holds the new slide. */
+  if (slideCitationKeys(newSlide).length || slideReferenceBlocks(newSlide).length || slideReferenceBlocks(oldSlide).length) {
+    citationMemo = null;
+    showWarnings(parsed.warnings.concat(lintSlide(newSlide)));
+  }
   if (state.currentSlideId === newSlide.id) state.currentStep = Math.min(state.currentStep, newSlide.steps);
   state.dirty = false;
   autosave();
   /* A changed Header can move navigation-bar sections, which appear on every slide. */
-  const onlyThisSlide = oldSlide.id === newSlide.id && (oldSlide.header === newSlide.header || !NAVBAR_THEMES.has(state.deck.meta.theme));
+  const onlyThisSlide = oldSlide.id === newSlide.id && (oldSlide.header === newSlide.header || !NAVBAR_THEMES.has(state.deck.meta.theme))
+    /* Citations and References blocks set other slides' links and lists. */
+    && citationSignature(oldSlide) === citationSignature(newSlide);
   if (rerender) scheduleRender('edit', onlyThisSlide ? {full:false, slideIds:[newSlide.id]} : {full:true});
   return true;
 }
@@ -8050,7 +8855,8 @@ function lintSlide(deckSlide) {
     if (block.type === 'text' && typeof block.size === 'number' && block.size < .5) warnings.push('Text scale below .5 is too small for most projection and print.');
   });
   walk(slide.blocks);
-  lists.forEach(list => { if (list.items.length > 7) warnings.push('Long list: consider splitting it across slides.'); });
+  lists.forEach(list => { if (list.items.length > 7 && !list.references) warnings.push('Long list: consider splitting it across slides.'); });
+  warnings.push(...citationWarnings(deckSlide));
   return [...new Set(warnings)];
 }
 
@@ -8092,7 +8898,11 @@ function displayBlocks(blocks) {
   });
 }
 function displaySlide(slide) {
-  return {...slide, header: hideCommentLines(slide.header), aside: hideCommentLines(slide.aside), blocks: displayBlocks(slide.blocks)};
+  const shown = {...slide, header: hideCommentLines(slide.header), aside: hideCommentLines(slide.aside), blocks: displayBlocks(slide.blocks)};
+  /* Citations and References blocks (see citationContext); most decks have neither. */
+  if (!state.deck?.meta.bib && !slideReferenceBlocks(slide).length && !slideCitationKeys(slide).length) return shown;
+  const context = citationContext();
+  return {...shown, header: citeText(shown.header, context), aside: citeText(shown.aside, context), blocks: citeBlocks(shown.blocks, context, slide)};
 }
 
 /* ---------- Tables read from files ----------
@@ -8154,11 +8964,15 @@ async function loadTableFiles(slides, {again = false} = {}) {
   const changed = await Promise.all(pending.map(url => loadTableFile(url).then(result => result ? url : null)));
   return changed.filter(Boolean);
 }
+/* Table and bibliography files are read again when the window regains focus (and every few seconds
+   under the editor server). A changed bibliography can change every citation, so all slides render. */
 async function refreshTableFiles() {
   if (tableRefreshRunning || !state.deck || document.hidden) return;
   tableRefreshRunning = true;
   try {
-    const changed = new Set(await loadTableFiles(state.deck.slides, {again:true}));
+    const [tables, bib] = await Promise.all([loadTableFiles(state.deck.slides, {again:true}), loadBibFiles({again:true})]);
+    if (bib) { await scheduleRender('bibliography'); return; }
+    const changed = new Set(tables);
     if (!changed.size) return;
     const ids = state.deck.slides.filter(slide => [...tableFileUrls(slide.blocks)].some(url => changed.has(url))).map(slide => slide.id);
     if (ids.length) await scheduleRender('table files', {full:false, slideIds:ids});
@@ -8169,7 +8983,314 @@ async function refreshTableFiles() {
 function setupTableFileRefresh() {
   window.addEventListener('focus', refreshTableFiles);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTableFiles(); });
-  setInterval(() => { if (state.diskDeck && tableFiles.size) refreshTableFiles(); }, TABLE_FILE_POLL);
+  setInterval(() => { if (state.diskDeck && (tableFiles.size || bibFiles.size)) refreshTableFiles(); }, TABLE_FILE_POLL);
+}
+
+/* ---------- Citations: the deck's bibliography ----------
+   The .bib files named in Deck settings (meta.bib) are fetched like table files, before the slides
+   render, and kept in bibFiles by URL. citationContext() gathers what the slides need from the whole
+   deck: the cited entries (bibliographyModel), which References block lists each one, and so which
+   slide each citation links to. It is computed once per synchronous run (a render of every slide
+   asks for it once per slide) and forgotten afterwards, so an edit is always seen. */
+const bibFiles = new Map();
+const bibFetches = new Map();
+let bibVersion = 0;
+function bibSources(meta = state.deck?.meta) { return String(meta?.bib || '').split(',').map(source => source.trim()).filter(Boolean); }
+async function fetchBibFile(url) {
+  const previous = bibFiles.get(url);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), TABLE_FILE_TIMEOUT) : null;
+  let entry;
+  try {
+    const response = await fetch(url, {cache:'no-store', signal:controller?.signal});
+    if (!response.ok) throw new Error(`${response.status}${response.statusText ? ` ${response.statusText}` : ''}`);
+    const text = await response.text();
+    if (previous?.status === 'ok' && previous.text === text) return false;
+    entry = {status:'ok', text, ...parseBibtex(text)};
+  } catch (error) {
+    entry = {status:'error', error:error?.name === 'AbortError' ? 'timed out' : (error?.message || 'could not be read')};
+    if (previous?.status === 'error' && previous.error === entry.error) return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  bibFiles.set(url, entry);
+  bibVersion++;
+  return true;
+}
+/* Fetches the deck's .bib files that are not loaded yet (all of them `again`, except embedded ones);
+   resolves to whether any changed. */
+async function loadBibFiles({again = false} = {}) {
+  if (!state.deck) return false;
+  const urls = bibSources().map(resolveSource).filter(Boolean);
+  const pending = urls.filter(url => !bibFiles.has(url) || (again && !/^data:/i.test(url)));
+  const changed = await Promise.all(pending.map(url => {
+    if (!bibFetches.has(url)) bibFetches.set(url, fetchBibFile(url).finally(() => bibFetches.delete(url)));
+    return bibFetches.get(url);
+  }));
+  return changed.some(Boolean);
+}
+/* The entries of every .bib file (the first file wins a key used twice) and the files' problems. */
+let bibMergeCache = null;
+function deckBibliography(meta = state.deck?.meta) {
+  const sources = bibSources(meta);
+  const cacheKey = `${bibVersion}\u0001${sources.join('\u0001')}`;
+  if (bibMergeCache?.key === cacheKey) return bibMergeCache.value;
+  const entries = new Map(), problems = [], warnings = [];
+  sources.forEach(source => {
+    const file = bibFiles.get(resolveSource(source));
+    if (!file) problems.push({source, error:'', loading:true});
+    else if (file.status !== 'ok') problems.push({source, error:file.error});
+    else {
+      file.entries.forEach((entry, key) => { if (!entries.has(key)) entries.set(key, entry); });
+      file.warnings.forEach(warning => warnings.push(`${source}: ${warning}`));
+    }
+  });
+  const value = {sources, entries, problems, warnings, loaded: sources.length > 0 && !problems.length};
+  bibMergeCache = {key:cacheKey, value};
+  return value;
+}
+let bibModelCache = null;
+let citationMemo = null;
+function citationContext() {
+  if (citationMemo?.deck === state.deck) return citationMemo.value;
+  const deck = state.deck;
+  const bib = deckBibliography(deck.meta);
+  const keys = deckCitationKeys(deck);
+  const modelKey = `${bibVersion}\u0001${bib.sources.join('\u0001')}\u0001${[...new Set(keys)].sort().join('\u0001')}`;
+  if (bibModelCache?.key !== modelKey) bibModelCache = {key:modelKey, model:bibliographyModel(bib.entries, keys)};
+  const model = bibModelCache.model;
+  /* The References blocks of the slides shown, in order, share the entries (splitReferences). */
+  const placed = deck.slides.filter(slide => !slide.hidden).flatMap(slide => slideReferenceBlocks(slide).map(block => ({block, slide})));
+  const ranges = splitReferences(model.items.length, placed.map(({block}) => block.count || null));
+  const slots = new Map(), targets = new Map();
+  placed.forEach(({block, slide}, index) => {
+    const [from, to] = ranges[index];
+    const items = model.items.slice(from, to);
+    slots.set(block, {items, from, to, total:model.items.length});
+    items.forEach(item => targets.set(item.key, slide.id));
+  });
+  /* A key cited only on hidden slides is not in the list, but its citation still reads as one. */
+  const standalone = new Map();
+  const lookup = key => {
+    const found = bib.loaded ? model.find(key) : '';
+    if (!found) return null;
+    let item = model.byKey.get(found);
+    if (!item) {
+      if (!standalone.has(found)) standalone.set(found, bibItem(bib.entries.get(found)));
+      item = standalone.get(found);
+    }
+    return {short:item.short, full:item.full, year:(item.yearLabel ?? item.year) || '????', target:targets.get(found) || ''};
+  };
+  const value = {bib, model, keys, placed, slots, lookup, unknown: bib.loaded ? model.unknown : []};
+  citationMemo = {deck, value};
+  queueMicrotask(() => { if (citationMemo?.value === value) citationMemo = null; });
+  return value;
+}
+/* Display copies (see displaySlide): citations in every shown text become their labels and links, and
+   a References block becomes the list of its entries, or a dashed note saying why it has none. */
+function citeText(text, context, options) { return /cite/i.test(String(text ?? '')) ? expandCitations(text, context.lookup, options) : text; }
+function citeBlocks(blocks, context, slide) {
+  const cite = text => citeText(text, context);
+  return blocks.map(block => {
+    switch (block.type) {
+      case 'title': case 'text': return {...block, content:cite(block.content)};
+      case 'quote': return {...block, content:cite(block.content), source:cite(block.source)};
+      case 'list': return {...block, items:block.items.map(item => ({...item, content:cite(item.content)}))};
+      case 'columns': return {...block, columns:block.columns.map(column => ({...column, blocks:citeBlocks(column.blocks, context, slide)}))};
+      case 'table':
+        if (block.file) return block;
+        return {...block, rows:block.rows.map(row => row.map(cell => typeof cell === 'string' ? cite(cell) : {...cell, blocks:citeBlocks(cell.blocks, context, slide)}))};
+      case 'references': return referencesDisplayBlock(block, context, slide);
+      default: return block;
+    }
+  });
+}
+function referencesDisplayBlock(block, context, slide) {
+  const base = {step:block.step || 0, ...(block.until != null ? {until:block.until} : {}), ...(block.align ? {align:block.align} : {})};
+  const note = text => ({type:'references', ...base, note:text});
+  const {bib, slots} = context;
+  if (!bib.sources.length) return note('References: name a .bib file in Deck settings (Bibliography).');
+  const failed = bib.problems.find(problem => problem.error);
+  if (failed) return note(`Bibliography not loaded: ${failed.source} (${failed.error})`);
+  if (bib.problems.length) return note(`Loading ${bib.problems[0].source}…`);
+  const slot = slots.get(block);
+  if (!slot) return note(slide.hidden ? 'References on a hidden slide list nothing; the slides shown share the entries.' : 'References');
+  if (!slot.items.length) return note(slot.total ? `No references are left for this slide: the References slides before it list all ${slot.total}.` : 'No citations yet: cite with \\citet{key} or \\citep{key}.');
+  return {type:'list', ordered:false, start:1, progressive:false, size:block.size, references:true, ...base, items:slot.items.map(item => ({content:item.markup}))};
+}
+/* Notes show citations as text, without links. */
+function noteCitations(text) { return state.deck && /cite/i.test(String(text ?? '')) ? citeText(text, citationContext(), {links:false}) : text; }
+/* Whether a slide's citations or References blocks differ, so other slides' links may change. */
+function citationSignature(slide) {
+  return JSON.stringify([slideCitationKeys(slide), slideReferenceBlocks(slide).map(block => block.count || 0)]);
+}
+/* Deck → Fit References slides: as many References slides as the cited entries need, each at full
+   size. It manages the "plain" References slides (shown, holding only a title and a References
+   block without a number, no notes, not the final slide): it tries 1, 2, ... of them, with the
+   entries split as they would be (splitReferences, counted blocks keeping theirs), and keeps the
+   first number for which every References block without a number holds its entries without
+   shrinking. A hidden copy of each slide is measured with the overflow check the slides use. New
+   slides copy the last plain one and follow it; with none, the first goes right after the final
+   slide (the start of the appendix), or at the end of a deck without one. Extra plain ones are
+   deleted, the last first. In a theme with a navigation bar, References slides that would fall
+   inside another slide's section (its dots and bar) start a part of their own instead, so the bar
+   leaves them out. One undo reverses it. */
+function isPlainReferencesSlide(slide) {
+  const blocks = slideReferenceBlocks(slide);
+  return !slide.hidden && !slide.final && !slide.speaker.trim() && !slide.print.trim()
+    && blocks.length === 1 && !blocks[0].count && slide.blocks.every(block => ['title', 'references', 'comment'].includes(block.type));
+}
+function replaceBlockDeep(blocks, target, replacement) {
+  return blocks.map(block => block === target ? replacement
+    : block.type === 'columns' ? {...block, columns:block.columns.map(column => ({...column, blocks:replaceBlockDeep(column.blocks, target, replacement)}))}
+    : block);
+}
+/* Whether these entries fit in this slide's References block at full size. */
+async function referencesFit(slide, block, items) {
+  const list = {type:'list', ordered:false, start:1, progressive:false, size:block.size, references:true, step:0,
+    ...(block.align ? {align:block.align} : {}), items:items.map(item => ({content:item.markup}))};
+  const frame = buildCanonicalFrame({...slide, hidden:false, blocks:replaceBlockDeep(slide.blocks, block, list)});
+  const probe = $('references-probe');
+  probe.replaceChildren(frame);
+  if (items.some(item => item.markup.includes('$'))) await typeset(frame);
+  frame.style.setProperty('--fit', '1');
+  sizeMath(frame);
+  fitDisplayMath(frame);
+  const fits = !semanticOverflow(frame).overflow;
+  if (window.MathJax?.typesetClear) { try { window.MathJax.typesetClear([frame]); } catch {} }
+  probe.replaceChildren();
+  return fits;
+}
+async function fitReferenceSlides() {
+  if (!state.deck) return;
+  if (state.editMode) commitEditor({record:true});
+  await loadBibFiles();
+  const context = citationContext();
+  const {bib, model} = context;
+  if (!bib.sources.length) { setStatus('References: name a .bib file in Deck settings first', 'error'); return; }
+  if (!bib.loaded) {
+    const problem = bib.problems[0];
+    setStatus(`References: ${problem.source} ${problem.error ? `could not be loaded (${problem.error})` : 'is still loading'}`, 'error');
+    return;
+  }
+  const total = model.items.length;
+  if (!total) { setStatus('References: nothing is cited yet, so nothing changed', 'saved'); return; }
+  const deck = state.deck;
+  const plain = deck.slides.filter(isPlainReferencesSlide);
+  const template = plain[plain.length - 1] || {id:'references', hidden:false, layout:'auto', background:null, header:'', aside:'', speaker:'', print:'', steps:0,
+    blocks:[normalizeBlock({type:'title', content:'References'}), normalizeBlock({type:'references', size:'small'})]};
+  /* Where new slides go: after the last plain one, else right after the final slide, else at the end. */
+  const finalIndex = deck.slides.findIndex(slide => slide.final);
+  const insertAt = plain.length ? deck.slides.indexOf(template) + 1 : (finalIndex >= 0 ? finalIndex + 1 : deck.slides.length);
+  /* Would the References slides sit in another slide's section of the navigation bar? Then the
+     first starts a part (with no sections, so no bar and no dots). After the final slide a part
+     starts anyway, and a slide whose own Header starts its section is left as it is. */
+  let partFor = null;
+  if (NAVBAR_THEMES.has(deck.meta.theme)) {
+    const {sectionOf} = navbarModel(deck);
+    if (plain.length) {
+      const section = sectionOf.get(plain[0].id);
+      if (!plain[0].part && section && section.slides[0] !== plain[0]) partFor = plain[0];
+    } else if (finalIndex < 0 && sectionOf.get(deck.slides[deck.slides.length - 1].id)) partFor = template;
+  }
+  /* A slide is measured where it will be: with the bar it keeps, or none (a new slide never gets one,
+     and neither does a slide that is about to start a part). */
+  const barless = !plain.length || partFor;
+  const measured = slide => barless ? {...slide, id:'__references-probe'} : slide;
+  const shown = context.placed.map(({block, slide}) => ({block, slide, index:deck.slides.indexOf(slide)}));
+  /* The References blocks in order if there were n plain slides: the first n plain ones kept, and
+     copies of the template where new slides go. */
+  const layout = n => {
+    const kept = new Set(plain.slice(0, n));
+    const items = shown.filter(item => !isPlainReferencesSlide(item.slide) || kept.has(item.slide));
+    const copies = Array.from({length: Math.max(0, n - plain.length)}, () => ({block:slideReferenceBlocks(template)[0], slide:template}));
+    const at = items.filter(item => item.index < insertAt).length;
+    items.splice(at, 0, ...copies);
+    return items;
+  };
+  setStatus('Fitting the References slides…', 'working');
+  await document.fonts?.ready;
+  let needed = 0;
+  for (let n = 1; n <= total && !needed; n++) {
+    const items = layout(n);
+    const ranges = splitReferences(total, items.map(item => item.block.count || null));
+    let fits = true;
+    for (let index = 0; index < items.length && fits; index++) {
+      const [from, to] = ranges[index];
+      if (items[index].block.count || to <= from) continue;
+      fits = await referencesFit(measured(items[index].slide), items[index].block, model.items.slice(from, to));
+    }
+    if (fits) needed = n;
+  }
+  if (state.deck !== deck) return;
+  if (!needed) { setStatus('References: an entry does not fit on a slide of its own; use References(size=tiny):', 'error'); return; }
+  const slides = `${total} entries ${needed === plain.length ? 'already fit ' : ''}on ${needed} slide${needed === 1 ? '' : 's'}`;
+  if (needed === plain.length && !partFor) { setStatus(`References: ${slides}`, 'saved'); return; }
+  pushUndo();
+  const changes = [];
+  if (needed > plain.length) {
+    /* IDs continue the References slides' numbering: refs-8 is followed by refs-9; a first new slide
+       is "references". */
+    const base = String(template.id || 'references').replace(/-\d+$/, '');
+    const used = new Set(deck.slides.map(slide => slide.id));
+    let suffix = 1 + Math.max(1, ...[...used].map(id => id.startsWith(`${base}-`) && /^\d+$/.test(id.slice(base.length + 1)) ? Number(id.slice(base.length + 1)) : 0));
+    let at = insertAt;
+    for (let count = plain.length; count < needed; count++) {
+      const copy = deepClone(template);
+      delete copy.part;
+      if (!plain.length && count === 0 && !used.has(base)) copy.id = base;
+      else { while (used.has(`${base}-${suffix}`)) suffix++; copy.id = `${base}-${suffix++}`; }
+      used.add(copy.id);
+      deck.slides.splice(at++, 0, copy);
+      if (partFor === template && count === plain.length) copy.part = true;
+    }
+    changes.push(`added ${needed - plain.length}`);
+  } else if (needed < plain.length) {
+    const removed = new Set(plain.slice(needed));
+    /* A deleted slide that started a part hands that to the slide after it. */
+    deck.slides.forEach((slide, index) => {
+      const next = deck.slides.slice(index + 1).find(item => !removed.has(item));
+      if (removed.has(slide) && slide.part && next) next.part = true;
+    });
+    if (removed.has(currentSlide())) {
+      const index = deck.slides.indexOf(currentSlide());
+      const keep = deck.slides.slice(0, index).reverse().find(slide => !removed.has(slide)) || deck.slides.find(slide => !removed.has(slide));
+      state.currentSlideId = keep.id;
+      state.currentStep = 0;
+    }
+    deck.slides = deck.slides.filter(slide => !removed.has(slide));
+    changes.push(`removed ${removed.size}`);
+  }
+  if (partFor) {
+    if (partFor !== template) partFor.part = true;
+    changes.push('the first now starts a part, so the navigation bar leaves them out');
+  }
+  if (state.editMode) loadEditorsFromCurrent();
+  autosave();
+  await scheduleRender('references');
+  setStatus(`References: ${slides} (${changes.join('; ')})`, 'saved');
+}
+/* Editor warnings about a slide's citations. */
+function citationWarnings(deckSlide) {
+  const keys = slideCitationKeys(deckSlide);
+  const blocks = slideReferenceBlocks(deckSlide);
+  if (!keys.length && !blocks.length) return [];
+  const context = citationContext();
+  const {bib} = context;
+  const warnings = [];
+  if (!bib.sources.length) return ['This slide uses citations, but the deck has no bibliography: name a .bib file in Deck settings.'];
+  bib.problems.filter(problem => problem.error).forEach(problem => warnings.push(`Bibliography ${problem.source} could not be loaded (${problem.error}).`));
+  if (bib.loaded) {
+    const unknown = [...new Set(keys.filter(key => key !== '*' && !context.model.find(key)))];
+    if (unknown.length) warnings.push(`Not in the bibliography: ${unknown.join(', ')}.`);
+    if (bib.warnings.length && blocks.length) warnings.push(`Bibliography: ${bib.warnings[0]}${bib.warnings.length > 1 ? ` (and ${bib.warnings.length - 1} more)` : ''}.`);
+  }
+  if (keys.length && !context.placed.length) warnings.push('No slide shown has a References: block, so citations link nowhere.');
+  blocks.forEach(block => {
+    const slot = context.slots.get(block);
+    if (slot && slot.total && slot.to - slot.from > 9) warnings.push(`This References block lists ${slot.to - slot.from} entries; Deck → Fit References slides adds slides to share them.`);
+  });
+  return warnings;
 }
 
 /* ---------- Canonical renderer ---------- */
@@ -8291,12 +9412,14 @@ function renderBlock(block, doc = document) {
       break;
     case 'list': {
       element = doc.createElement(block.ordered ? 'ol' : 'ul');
-      element.className = `slide-block block-list ${typeof block.size === 'string' ? `size-${block.size}` : ''}`;
+      element.className = `slide-block block-list${block.references ? ' block-references' : ''} ${typeof block.size === 'string' ? `size-${block.size}` : ''}`;
       if (typeof block.size === 'number') element.style.setProperty('--text-size', String(block.size));
       if (block.ordered) element.start = Math.max(1, Math.trunc(Number(block.start) || 1));
       block.items.forEach((item, index) => {
         const li = doc.createElement('li');
-        renderListItemContent(li, item.content, doc);
+        /* A reference is one entry, never a list of its own. */
+        if (block.references) li.innerHTML = inlineMarkup(item.content);
+        else renderListItemContent(li, item.content, doc);
         if (block.ordered && item?.number != null && Number(item.number) !== element.start + index) li.value = Math.max(1, Math.trunc(Number(item.number) || 1));
         applyStepAttributes(li, item);
         element.appendChild(li);
@@ -8388,6 +9511,12 @@ function renderBlock(block, doc = document) {
       });
       break;
     }
+    case 'references':
+      /* A References block with nothing to list (see referencesDisplayBlock) says why. */
+      element = doc.createElement('div');
+      element.className = 'slide-block block-references-note';
+      element.textContent = block.note || 'References';
+      break;
     case 'table': {
       /* A table whose file did not load (displayBlocks sets `file`) shows where it would be. */
       if (block.file) {
@@ -8843,19 +9972,21 @@ function mountFrame(slot, id, step, {showOverflow = false, liveWebsites = false}
 }
 async function renderAllSlides() {
   const bank = $('render-bank');
-  const tablesChanged = await loadTableFiles(state.deck.slides);
+  const [tablesChanged, bibChanged] = await Promise.all([loadTableFiles(state.deck.slides), loadBibFiles()]);
   if (window.MathJax?.typesetClear) { try { window.MathJax.typesetClear([bank]); } catch {} }
   bank.replaceChildren();
   state.deck.slides.forEach(slide => bank.appendChild(buildCanonicalFrame(slide)));
   await typeset(bank);
   await waitForAssets(bank);
   [...bank.children].forEach(fitCanonicalFrame);
-  if (tablesChanged.length) relintEditor();
+  if (tablesChanged.length || bibChanged) relintEditor();
 }
 async function renderSlideIds(ids) {
   const bank = $('render-bank');
   const rendered = [];
-  const tablesChanged = await loadTableFiles(ids.map(id => state.deck.slides.find(item => item.id === id)));
+  const [tablesChanged, bibChanged] = await Promise.all([loadTableFiles(ids.map(id => state.deck.slides.find(item => item.id === id))), loadBibFiles()]);
+  /* A bibliography that just loaded or changed changes every slide's citations. */
+  if (bibChanged) scheduleRender('bibliography');
   for (const id of ids) {
     const slide = state.deck.slides.find(item => item.id === id);
     if (!slide) continue;
@@ -8868,7 +9999,7 @@ async function renderSlideIds(ids) {
   for (const frame of rendered) await typeset(frame);
   await waitForAssets({querySelectorAll: selector => rendered.flatMap(frame => [...frame.querySelectorAll(selector)]), ownerDocument:document});
   rendered.forEach(fitCanonicalFrame);
-  if (tablesChanged.length) relintEditor();
+  if (tablesChanged.length || bibChanged) relintEditor();
 }
 function setRenderStatus(text = '') { if ($('render-status')) $('render-status').textContent = text; }
 function updateRenderDiagnostics() {
@@ -8974,7 +10105,7 @@ function refreshMobileNotes(slide) {
   const changedSlide = notes.dataset.slideId !== slide.id;
   notes.dataset.key = key;
   notes.dataset.slideId = slide.id;
-  notes.innerHTML = `<div class="mobile-notes-label">Speaker notes</div>${noteMarkup(slide.speaker || '*No speaker notes for this slide.*')}`;
+  notes.innerHTML = `<div class="mobile-notes-label">Speaker notes</div>${noteMarkup(noteCitations(slide.speaker) || '*No speaker notes for this slide.*')}`;
   if (changedSlide) $('presentation-view').scrollTop = 0;
   typeset(notes);
 }
@@ -9394,7 +10525,7 @@ function syncSpeaker({preserveLive = false} = {}) {
     }
   }
   const notes = popup.document.getElementById('speaker-note-text');
-  notes.innerHTML = noteMarkup(slide.speaker || '*No speaker notes.*');
+  notes.innerHTML = noteMarkup(noteCitations(slide.speaker) || '*No speaker notes.*');
   copyMathStylesToSpeaker();
   popup.fitSpeakerSlides?.();
   popup.document.fonts?.ready?.then(() => popup.fitSpeakerSlides?.());
@@ -9424,7 +10555,7 @@ function appendPrintPage(root, slide, step, withNotes, noteElements) {
   if (withNotes) {
     const notes = document.createElement('div');
     notes.className = 'print-notes';
-    notes.innerHTML = noteMarkup(slide.print || '');
+    notes.innerHTML = noteMarkup(noteCitations(slide.print || ''));
     page.appendChild(notes);
     noteElements.push(notes);
   }
@@ -9530,7 +10661,9 @@ async function exportPdf({steps = false} = {}) {
     const reply = await response.json().catch(() => ({}));
     if (response.ok && reply.file) {
       const missing = (Array.isArray(reply.missing) && reply.missing.length ? ` · missing images: ${reply.missing.join(', ')}` : '')
-        + (Array.isArray(reply.missingTables) && reply.missingTables.length ? ` · missing tables: ${reply.missingTables.join(', ')}` : '');
+        + (Array.isArray(reply.missingTables) && reply.missingTables.length ? ` · missing tables: ${reply.missingTables.join(', ')}` : '')
+        + (reply.bibliography?.problems?.length ? ` · bibliography not loaded: ${reply.bibliography.problems.join(', ')}` : '')
+        + (reply.bibliography?.unknown?.length ? ` · not in the bibliography: ${reply.bibliography.unknown.join(', ')}` : '');
       setStatus(`Saved ${reply.file} (${reply.pages} page${reply.pages === 1 ? '' : 's'})${missing}`, missing ? 'error' : 'saved');
     } else if (response.status === 404 || response.status === 405) {
       setStatus('PDF not exported: this editor server is older than PDF export; restart it from an updated ModernSlides', 'error');
@@ -9547,6 +10680,15 @@ window.ModernSlidesAPI = {
   next: nextStepOrSlide,
   previous: previousStepOrSlide,
   resetTimer: resetSpeakerTimer,
+  /* For tools/snapshot.mjs and export-pdf.mjs: .bib files that did not load and cited keys that are
+     not in them. */
+  bibliography: () => {
+    if (!state.deck) return {problems:[], unknown:[]};
+    const context = citationContext();
+    const problems = context.bib.problems.map(problem => `${problem.source} (${problem.error || 'not loaded'})`);
+    if (!context.bib.sources.length && (context.keys.length || context.placed.length)) problems.push('none set in Deck settings, but the slides cite');
+    return {problems, unknown: [...context.unknown]};
+  },
   schema: DECK_SCHEMA,
   selfTest: runRoundTripSelfTest
 };
@@ -9776,7 +10918,7 @@ async function loadFile(file, {fileHandle = null} = {}) {
     setStatus(`${relative.length} file${relative.length === 1 ? '' : 's'} (images or tables) with paths relative to the deck cannot load from an opened file (e.g. ${relative[0]}): pack the deck, or open it by URL with ?deck=`, 'error');
   }
 }
-/* Local image and table-file paths that resolve against the deck's own folder (not embedded, remote, or root-relative). */
+/* Local image, table-file and .bib paths that resolve against the deck's own folder (not embedded, remote, or root-relative). */
 function deckRelativeSources(deck) {
   const found = new Set();
   const visit = src => {
@@ -9791,6 +10933,7 @@ function deckRelativeSources(deck) {
     if (block.type === 'table') block.rows.forEach(row => row.forEach(cell => { if (cell && typeof cell === 'object') walk(cell.blocks); }));
   });
   visit(deck.meta.logo);
+  bibSources(deck.meta).forEach(visit);
   deck.slides.forEach(slide => { visit(slide.background?.src); walk(slide.blocks); });
   return [...found];
 }
@@ -10020,22 +11163,51 @@ async function downloadPortableDeck() {
       if (block.type === 'table') for (const row of block.rows) for (const cell of row) if (cell && typeof cell === 'object') await walk(cell.blocks, context);
     }
   };
+  /* The bibliography: the cited entries, with only the fields the references show, embedded as one
+     .bib asset (tools/pack-deck.mjs does the same). */
+  let bibEmbedded = 0;
+  const embedBibliography = async () => {
+    const sources = bibSources(deck.meta);
+    if (!sources.length || sources.every(source => /^(asset:|data:)/i.test(source))) return;
+    const entries = new Map();
+    for (const source of sources) {
+      try {
+        const response = await fetch(new URL(resolveSource(source)).href, {cache:'no-store'});
+        if (!response.ok) throw new Error(String(response.status));
+        parseBibtex(await response.text()).entries.forEach((entry, key) => { if (!entries.has(key)) entries.set(key, entry); });
+      } catch (error) {
+        missing.push(`bibliography: ${source} (${error.message})`);
+      }
+    }
+    if (missing.length) return;
+    const keys = deckCitationKeys(deck, {hidden:true});
+    const text = bibtexSubset(entries, keys);
+    const data = `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`;
+    const base = await portableAssetId(new TextEncoder().encode(text), data);
+    let id = base, suffix = 2;
+    while (deck.assets[id] && deck.assets[id].data !== data) id = `${base}-${suffix++}`;
+    deck.assets[id] = {name:'references.bib', type:'text/x-bibtex', data};
+    deck.meta.bib = `asset:${id}`;
+    bibEmbedded = bibliographyModel(entries, keys).items.length;
+  };
   setStatus('Packing a portable copy…', 'working');
   if (deck.meta.logo) deck.meta.logo = await embed(deck.meta.logo, 'deck logo');
   for (const slide of deck.slides) {
     if (slide.background?.src) slide.background.src = await embed(slide.background.src, `slide ${slide.id} background`);
     await walk(slide.blocks, `slide ${slide.id}`);
   }
+  await embedBibliography();
   if (missing.length) {
     setStatus(`Portable copy NOT made: ${missing.length} file${missing.length === 1 ? '' : 's'} could not be loaded`, 'error');
-    alert(`These images or table files could not be loaded, so no portable copy was made:\n\n${missing.slice(0, 12).join('\n')}${missing.length > 12 ? `\n… and ${missing.length - 12} more` : ''}\n\nOpen the deck by its URL (?deck= or the editor server) so its files can be reached.`);
+    alert(`These images, table files or bibliographies could not be loaded, so no portable copy was made:\n\n${missing.slice(0, 12).join('\n')}${missing.length > 12 ? `\n… and ${missing.length - 12} more` : ''}\n\nOpen the deck by its URL (?deck= or the editor server) so its files can be reached.`);
     return false;
   }
   const name = `${String(state.filename || slugify(deck.meta.title, 'presentation')).replace(/\.json$/i, '').replace(/\.portable$/i, '')}.portable.json`;
   downloadText(JSON.stringify(deck, null, 2) + '\n', name);
   const size = (bytesTotal / 1048576).toFixed(1);
   const tables = tablesInlined ? `, ${tablesInlined} table${tablesInlined === 1 ? '' : 's'} copied from ${tablesInlined === 1 ? 'its file' : 'their files'}` : '';
-  setStatus(`Downloaded ${name}: ${embedded.size} image${embedded.size === 1 ? '' : 's'} embedded (${size} MB)${tables}${remote.size ? ` · ${remote.size} left as web links` : ''}`, remote.size ? 'error' : 'saved');
+  const references = bibEmbedded ? `, ${bibEmbedded} reference${bibEmbedded === 1 ? '' : 's'} embedded` : '';
+  setStatus(`Downloaded ${name}: ${embedded.size} image${embedded.size === 1 ? '' : 's'} embedded (${size} MB)${tables}${references}${remote.size ? ` · ${remote.size} left as web links` : ''}`, remote.size ? 'error' : 'saved');
   return true;
 }
 async function canWriteHandle(handle) {
@@ -10401,11 +11573,13 @@ function showAssetManager() {
   list.replaceChildren();
   const used = referencedAssetIds();
   const entries = Object.entries(state.deck.assets || {});
-  if (!entries.length) list.innerHTML = '<p>No embedded images.</p>';
+  if (!entries.length) list.innerHTML = '<p>No embedded images or files.</p>';
   entries.forEach(([id, asset]) => {
     const row = document.createElement('div');
     row.className = 'asset-row';
-    const img = document.createElement('img'); img.src = asset.data; img.alt = '';
+    /* An image shows itself; another file (a portable copy's bibliography) an icon. */
+    const img = /^data:image\//i.test(asset.data) ? document.createElement('img') : document.createElement('i');
+    if (img.tagName === 'IMG') { img.src = asset.data; img.alt = ''; } else img.className = 'fa-regular fa-file-lines asset-file-icon';
     const meta = document.createElement('div'); meta.className = 'asset-meta';
     const sizeKb = Math.round((asset.data.length * .75) / 1024);
     meta.innerHTML = `<div class="asset-name">asset:${escapeHtml(id)}</div><div class="asset-info">${escapeHtml(asset.name || '')} · ${sizeKb} KB · ${used.has(id) ? 'in use' : 'unused'}</div>`;
@@ -11089,7 +12263,8 @@ function replaceEditorText(textarea, text, start, end) {
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform || '');
 const commandModifier = event => IS_APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 /* The slide a link in the text points to, when the position is inside it: [text](#slide-id) or
-   \button(...)[text](#slide-id). '' when there is none. */
+   \button(...)[text](#slide-id), or for a citation (\citet{key}, [text](cite:key)) the References
+   slide that lists its entry (the key under the position, else the first). '' when there is none. */
 function slideLinkAt(text, position) {
   const lineStart = text.lastIndexOf('\n', position - 1) + 1;
   const lineBreak = text.indexOf('\n', position);
@@ -11098,6 +12273,17 @@ function slideLinkAt(text, position) {
   for (const match of line.matchAll(/(?:\\button(?:\([^)\n]*\))?)?\[[^\]\n]*\]\(#([^)\s]+)\)/g)) {
     if (at >= match.index && at <= match.index + match[0].length) return match[1];
   }
+  const inside = match => at >= match.index && at <= match.index + match[0].length;
+  const target = key => (state.deck && citationContext().lookup(key)?.target) || '';
+  for (const match of line.matchAll(CITE_RE)) {
+    if (!inside(match)) continue;
+    const listStart = match.index + match[0].length - match[4].length - 1;
+    let offset = listStart;
+    const keys = match[4].split(',').map(key => { const start = offset; offset += key.length + 1; return {key:key.trim(), start, end:offset - 1}; }).filter(item => item.key);
+    const under = keys.find(item => at >= item.start && at <= item.end) || keys[0];
+    return under ? target(under.key) : '';
+  }
+  for (const match of line.matchAll(CITE_LINK_RE)) if (inside(match)) return target(match[2]);
   return '';
 }
 const EDITING_INPUT_TYPES = new Set(['text', 'search', 'url', 'email', 'tel', 'password', 'number']);
@@ -11226,6 +12412,7 @@ function openSettings() {
   $('setting-date').value = state.deck.meta.date || '';
   $('setting-footer').value = state.deck.meta.footer || '';
   $('setting-logo').value = state.deck.meta.logo || '';
+  $('setting-bib').value = state.deck.meta.bib || '';
   openModal('settings-modal');
 }
 function saveSettings() {
@@ -11238,6 +12425,8 @@ function saveSettings() {
     footer:$('setting-footer').value.trim(),
     logo:$('setting-logo').value.trim() || null
   };
+  const bib = $('setting-bib').value.split(',').map(source => source.trim()).filter(Boolean).join(', ');
+  if (bib) nextMeta.bib = bib; else delete nextMeta.bib;
   if (JSON.stringify(nextMeta) !== JSON.stringify(state.deck.meta)) {
     pushUndo(); state.deck.meta = nextMeta; autosave(); scheduleRender('settings');
   }
@@ -11301,6 +12490,7 @@ function setupEvents() {
   $('toggle-final-slide').addEventListener('click', toggleFinalSlide);
   $('toggle-part-start').addEventListener('click', togglePartStart);
   $('deck-settings').addEventListener('click', openSettings);
+  $('fit-references').addEventListener('click', fitReferenceSlides);
   $('save-settings').addEventListener('click', saveSettings);
   $('help-button').addEventListener('click', () => openModal('help-modal'));
   $('new-deck').addEventListener('click', createNewDeck);
@@ -11861,9 +13051,9 @@ const anyMenuOpen = () => !!document.querySelector('.menu:not([hidden])');
 /* ---------- Syntax colours in the slide text ---------- */
 const HIGHLIGHT_DIRECTIVES = new Set([...DIRECTIVES, 'speakernote', 'printnote']);
 const hlSpan = (kind, text) => text ? `<span class="hl-${kind}">${escapeHtml(text)}</span>` : '';
-/* Inline markup: math, escapes, [text]{color}, links, bold/italic, bare URLs. Colours only, never a
+/* Inline markup: math, escapes, [text]{color}, links and citations, bold/italic, bare URLs. Colours only, never a
    change of weight or style, so the coloured copy keeps the text box's exact layout. */
-const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[([^\[\]\n]*)\]\{([^{}\n]*)\}|(\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\))|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
+const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[([^\[\]\n]*)\]\{([^{}\n]*)\}|(\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\)|\\(?:[Cc]ite[a-z]*|nocite)\*?(?:\[[^\[\]\n]*\]){0,2}\{[^{}\n]*\})|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
 function highlightInline(text) {
   let out = '', last = 0;
   for (const match of String(text).matchAll(HIGHLIGHT_INLINE)) {
@@ -11967,7 +13157,7 @@ function updateLinkHover() {
   const editor = $('body-editor'), {pointer} = linkHover;
   let found = null;
   if (pointer) for (const span of $('body-highlight').querySelectorAll('.hl-link')) {
-    if (!span.textContent.includes('](#')) continue;
+    if (!/\]\(#|\]\(cite:|^\\(?:[Cc]ite|nocite)/.test(span.textContent)) continue;
     if ([...span.getClientRects()].some(r => pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom)) { found = span; break; }
   }
   if (linkHover.span !== found) { linkHover.span?.classList.remove('hl-link-hover'); found?.classList.add('hl-link-hover'); linkHover.span = found; }
