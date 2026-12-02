@@ -5716,7 +5716,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 09290b94d7fa by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides b7f603b85b78 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -10580,7 +10580,9 @@ function buildPrintPages(withNotes, {expandReveals = false, letter = editorPrefs
   root.classList.toggle('print-wide', wide);
   setPrintPageSize(wide);
   const noteElements = [];
+  const firstPages = new Map();
   visibleSlides().forEach(slide => {
+    const firstPage = root.children.length;
     const finalStep = Math.max(0, Number(slide.steps) || 0);
     if (expandReveals) {
       for (let step = 0; step <= finalStep; step += 1) {
@@ -10589,6 +10591,17 @@ function buildPrintPages(withNotes, {expandReveals = false, letter = editorPrefs
     } else {
       appendPrintPage(root, slide, finalStep, withNotes, noteElements);
     }
+    const page = root.children[firstPage];
+    page.id = `ms-print-page-${firstPages.size + 1}`;
+    firstPages.set(slide.id, page.id);
+  });
+  /* Links to other slides (buttons, [text](#id), citations, the navigation bar) point at the
+     slide's first page, as presenting opens it at its first step. Chrome's PDF makes a link to an
+     element of the page a link inside the PDF; with no such element, as the slide IDs alone give,
+     it leaves the link out. A link to a hidden (unprinted) slide stays unlinked. */
+  root.querySelectorAll('a.ms-link-internal[data-slide-id]').forEach(link => {
+    const target = firstPages.get(link.dataset.slideId);
+    if (target) link.setAttribute('href', `#${target}`);
   });
   return noteElements;
 }
