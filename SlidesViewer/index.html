@@ -711,12 +711,15 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .theme-singapore .block-text.size-small, .theme-singapore .block-list.size-small { color: var(--text); }
 /* \vfill: a frame that is one list (no figure or table) spreads its top-level items over the frame,
    with equal space above, between and below them, as TeX splits the slack between a [c] frame's
-   centring glue and the \vfill between items. */
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list:not(.block-references) {
+   centring glue and the \vfill between items. A reference list spreads too, but keeps at least the
+   space its entries have unspread (.5em margins, collapsing to .5em between entries), so Fit
+   References slides puts as many entries on a slide as without the spread, and the spread shares
+   out only the space left. */
+.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list {
   flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 0; margin-bottom: 0;
 }
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list:not(.block-references) > li { margin: 0; }
-/* A reference list is not spread over the frame (Beamer's bibliography has no \vfill). */
+.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list > li { margin: 0; }
+.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-references { row-gap: .5em; padding-top: .5em; padding-bottom: .5em; }
 .theme-singapore .block-references > li { margin: .5em 0; }
 /* Links: green citations, no underline (hyperref colorlinks). */
 .theme-singapore a { color: var(--accent); text-decoration: none; }
@@ -5716,7 +5719,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides b7f603b85b78 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 663c292314b6 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -9131,7 +9134,9 @@ function citationSignature(slide) {
    first number for which every References block without a number holds its entries without
    shrinking. A hidden copy of each slide is measured with the overflow check the slides use. New
    slides copy the last plain one and follow it; with none, the first goes right after the final
-   slide (the start of the appendix), or at the end of a deck without one. Extra plain ones are
+   slide (the start of the appendix), or at the end of a deck without one. Plain ones that sit after
+   the final slide but not right after it (a deck converted from Beamer keeps its references last)
+   move there; ones before the final slide stay where they are. Extra plain ones are
    deleted, the last first. In a theme with a navigation bar, References slides that would fall
    inside another slide's section (its dots and bar) start a part of their own instead, so the bar
    leaves them out. One undo reverses it. */
@@ -9179,25 +9184,38 @@ async function fitReferenceSlides() {
   const plain = deck.slides.filter(isPlainReferencesSlide);
   const template = plain[plain.length - 1] || {id:'references', hidden:false, layout:'auto', background:null, header:'', aside:'', speaker:'', print:'', steps:0,
     blocks:[normalizeBlock({type:'title', content:'References'}), normalizeBlock({type:'references', size:'small'})]};
-  /* Where new slides go: after the last plain one, else right after the final slide, else at the end. */
+  /* Plain slides after the final slide belong right after it: the slides in the order they will
+     have, with those plain ones moved there (in their order) if they are not there yet. Plain slides
+     before the final slide, or on both sides of it, stay where they are. */
   const finalIndex = deck.slides.findIndex(slide => slide.final);
-  const insertAt = plain.length ? deck.slides.indexOf(template) + 1 : (finalIndex >= 0 ? finalIndex + 1 : deck.slides.length);
+  let order = deck.slides;
+  if (finalIndex >= 0 && plain.length && deck.slides.indexOf(plain[0]) > finalIndex) {
+    const others = deck.slides.filter(slide => !plain.includes(slide));
+    order = [...others.slice(0, finalIndex + 1), ...plain, ...others.slice(finalIndex + 1)];
+  }
+  const moved = order.some((slide, index) => slide !== deck.slides[index]);
+  /* Where new slides go: after the last plain one, else right after the final slide, else at the end. */
+  const insertAt = plain.length ? order.indexOf(template) + 1 : (finalIndex >= 0 ? finalIndex + 1 : order.length);
   /* Would the References slides sit in another slide's section of the navigation bar? Then the
      first starts a part (with no sections, so no bar and no dots). After the final slide a part
      starts anyway, and a slide whose own Header starts its section is left as it is. */
-  let partFor = null;
+  let partFor = null, sectionAfter = null;
   if (NAVBAR_THEMES.has(deck.meta.theme)) {
-    const {sectionOf} = navbarModel(deck);
+    const {sectionOf} = navbarModel({...deck, slides:order});
+    sectionAfter = sectionOf;
     if (plain.length) {
       const section = sectionOf.get(plain[0].id);
       if (!plain[0].part && section && section.slides[0] !== plain[0]) partFor = plain[0];
-    } else if (finalIndex < 0 && sectionOf.get(deck.slides[deck.slides.length - 1].id)) partFor = template;
+    } else if (finalIndex < 0 && sectionOf.get(order[order.length - 1].id)) partFor = template;
   }
   /* A slide is measured where it will be: with the bar it keeps, or none (a new slide never gets one,
-     and neither does a slide that is about to start a part). */
+     and neither does a slide that is about to start a part, or a moved one with no section there).
+     The bar is drawn from the deck as it is, so a moved slide that does have a section there is
+     measured with the bar of its old place, a close stand-in. */
   const barless = !plain.length || partFor;
-  const measured = slide => barless ? {...slide, id:'__references-probe'} : slide;
-  const shown = context.placed.map(({block, slide}) => ({block, slide, index:deck.slides.indexOf(slide)}));
+  const measured = slide => barless || (moved && sectionAfter && !sectionAfter.get(slide.id)) ? {...slide, id:'__references-probe'} : slide;
+  const shown = context.placed.map(({block, slide}) => ({block, slide, index:order.indexOf(slide)}))
+    .sort((a, b) => a.index - b.index);
   /* The References blocks in order if there were n plain slides: the first n plain ones kept, and
      copies of the template where new slides go. */
   const layout = n => {
@@ -9225,9 +9243,20 @@ async function fitReferenceSlides() {
   if (state.deck !== deck) return;
   if (!needed) { setStatus('References: an entry does not fit on a slide of its own; use References(size=tiny):', 'error'); return; }
   const slides = `${total} entries ${needed === plain.length ? 'already fit ' : ''}on ${needed} slide${needed === 1 ? '' : 's'}`;
-  if (needed === plain.length && !partFor) { setStatus(`References: ${slides}`, 'saved'); return; }
+  if (needed === plain.length && !partFor && !moved) { setStatus(`References: ${slides}`, 'saved'); return; }
   pushUndo();
   const changes = [];
+  if (moved) {
+    /* A moved slide that started a part hands that to the slide after it, as a deleted one does;
+       right after the final slide a part starts anyway, so the moved slides need no mark. */
+    deck.slides.forEach((slide, index) => {
+      const next = deck.slides.slice(index + 1).find(item => !plain.includes(item));
+      if (plain.includes(slide) && slide.part && next) next.part = true;
+    });
+    plain.forEach(slide => { delete slide.part; });
+    deck.slides = order;
+    changes.push('moved them right after the final slide');
+  }
   if (needed > plain.length) {
     /* IDs continue the References slides' numbering: refs-8 is followed by refs-9; a first new slide
        is "references". */
