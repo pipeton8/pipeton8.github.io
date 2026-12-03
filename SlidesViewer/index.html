@@ -5770,7 +5770,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides bfa03717da6c by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 488402b33b0a by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -7203,15 +7203,18 @@ function isStepMarkerLine(line) { return matchStepStartLine(line) != null || mat
 function literalizeLine(line) {
   return String(line ?? '').replace(/^(\s*)\\(?=\\?(?:[A-Za-z][A-Za-z0-9]*\s*:|End\s*$|---\s*$|\[(?:End\s+)?Step\s+\d+\]\s*$))/, '$1');
 }
-function escapeStructuralLine(line) {
+function escapeStructuralLine(line, inMath = false) {
   const source = String(line ?? '');
   const unescaped = source.replace(/^(\s*)\\/, '$1');
-  if (/^\s*(?:End|---)\s*$/.test(unescaped) || isStepMarkerLine(unescaped) || matchDirective(unescaped) || looksDirectiveLike(unescaped)) return source.replace(/^(\s*)/, '$1\\');
+  if (/^\s*(?:End|---)\s*$/.test(unescaped) || isStepMarkerLine(unescaped) || matchDirective(unescaped) || (!inMath && looksDirectiveLike(unescaped))) return source.replace(/^(\s*)/, '$1\\');
   return source;
 }
+/* A line inside math that runs over lines (multilineMath) is not read as an unknown command, so it
+   keeps a Name: start unescaped (V(s) := ... stays as written). */
 function escapeDirectiveValue(value) {
   const lines = String(value ?? '').split('\n');
-  return lines.map((line, index) => index === 0 ? line : escapeStructuralLine(line)).join('\n');
+  const math = multilineMath(lines.join('\n'));
+  return lines.map((line, index) => index === 0 ? line : escapeStructuralLine(line, math[index].to >= 0)).join('\n');
 }
 function dedentText(value) {
   const lines = cleanText(value).replace(/^\n+|\n+$/g, '').split('\n');
@@ -7275,11 +7278,44 @@ function takeComments(value) {
   return {value: lines.join('\n'), comments};
 }
 const commentBlock = comments => comments.length ? [{type:'comment', content: comments.join('\n')}] : [];
+/* Math that runs over lines: $$...$$, \[...\] or \(...\) closed within its paragraph (TeX allows no
+   blank line inside math). For each line, `to` is the column where math begun on an earlier line
+   ends (the line's length if the math covers it; -1 if the line does not start inside math), and
+   `from` the column where math that goes on past the line's end begins (-1 if none). Comments are
+   left out, so a $$ in a comment opens nothing. A line that starts inside such math continues the
+   text above it: the parser never reads it as a list item or an unknown command (+ b, - c,
+   V(s) := ...), and the editor colours it as math. */
+const MULTILINE_MATH = /(?<!\\)\$\$(?:(?!\n[ \t]*\n)[\s\S])*?(?<!\\)\$\$|(?<!\\)\\\[(?:(?!\n[ \t]*\n)[\s\S])*?\\\]|(?<!\\)\\\((?:(?!\n[ \t]*\n)[\s\S])*?\\\)/g;
+function multilineMath(text) {
+  const source = String(text ?? ''), lines = source.split('\n');
+  const spans = lines.map(() => ({to: -1, from: -1}));
+  if (lines.length < 2 || !/\$\$|\\[[(]/.test(source)) return spans;
+  /* Comment lines become a stand-in character (an empty line would end the paragraph); comments at
+     the ends of lines become spaces, so columns stay where they were. */
+  const columns = commentColumns(source);
+  const masked = lines.map((line, index) => isCommentLine(line) ? '%' : columns[index] >= 0 ? line.slice(0, columns[index]).padEnd(line.length) : line);
+  const starts = [];
+  let offset = 0;
+  masked.forEach(line => { starts.push(offset); offset += line.length + 1; });
+  let row = 0;
+  for (const match of masked.join('\n').matchAll(MULTILINE_MATH)) {
+    const end = match.index + match[0].length;
+    while (starts[row + 1] <= match.index) row++;
+    let last = row;
+    while (starts[last + 1] < end) last++;
+    if (last === row) continue;
+    spans[row].from = match.index - starts[row];
+    for (let index = row + 1; index < last; index++) spans[index].to = lines[index].length;
+    spans[last].to = end - starts[last];
+    row = last;
+  }
+  return spans;
+}
 function gatherDirectiveValue(ctx, firstValue, {stopAtComments = false} = {}) {
   const parts = [firstValue];
   while (ctx.index < ctx.lines.length) {
     const line = ctx.lines[ctx.index];
-    if (isControlLine(line) || matchDirective(line) || looksDirectiveLike(line) || (stopAtComments && isCommentLine(line))) break;
+    if (isControlLine(line) || matchDirective(line) || (looksDirectiveLike(line) && !ctx.math?.[ctx.index]) || (stopAtComments && isCommentLine(line))) break;
     parts.push(literalizeLine(line));
     ctx.index++;
   }
@@ -7318,12 +7354,14 @@ function parseListLine(line) {
 }
 function makeTextBlocks(raw, size, ctx, props = {}) {
   const lines = cleanText(raw).split('\n');
+  /* A line that starts inside math running over lines (+ b, - c) continues the item or paragraph above. */
+  const inMath = multilineMath(lines.join('\n')).map(span => span.to >= 0);
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
     while (i < lines.length && !lines[i].trim()) i++;
     if (i >= lines.length) break;
-    const listMatch = parseListLine(lines[i]);
+    const listMatch = !inMath[i] && parseListLine(lines[i]);
     if (listMatch) {
       const ordered = listMatch.ordered;
       const start = ordered ? listMatch.number : 1;
@@ -7346,10 +7384,10 @@ function makeTextBlocks(raw, size, ctx, props = {}) {
         i++;
         const continuation = [];
         while (i < lines.length && lines[i].trim()) {
-          if (parseListLine(lines[i])) break;
+          if (!inMath[i] && parseListLine(lines[i])) break;
           /* A comment stays with the item above it at any indent, so commenting out an item
              (// - item) neither splits the list nor shifts its reveal steps. */
-          if (indentWidth(lines[i]) <= baseIndent && !isCommentLine(lines[i])) break;
+          if (!inMath[i] && indentWidth(lines[i]) <= baseIndent && !isCommentLine(lines[i])) break;
           continuation.push(lines[i].replace(/^\s+/, ''));
           i++;
         }
@@ -7366,7 +7404,7 @@ function makeTextBlocks(raw, size, ctx, props = {}) {
     }
     const paragraph = [];
     while (i < lines.length && lines[i].trim()) {
-      if (parseListLine(lines[i]) && paragraph.length) break;
+      if (!inMath[i] && parseListLine(lines[i]) && paragraph.length) break;
       paragraph.push(lines[i]);
       i++;
     }
@@ -7549,7 +7587,7 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       while (ctx.index < ctx.lines.length) {
         const line = ctx.lines[ctx.index];
         const here = line.trim();
-        if ((isControlLine(line) && depth > 0) || matchDirective(line) || (looksDirectiveLike(line) && run.length)) break;
+        if ((isControlLine(line) && depth > 0) || matchDirective(line) || (looksDirectiveLike(line) && run.length && !ctx.math?.[ctx.index])) break;
         if ((here === 'End' || here === '---') && depth === 0 && run.length) break;
         run.push(literalizeLine(line));
         ctx.index++;
@@ -7724,6 +7762,8 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
 }
 function parseBody(text) {
   const ctx = {lines:cleanText(text).split('\n'), index:0, step:0, maxStep:0, warnings:[], fields:{header:'', aside:'', background:null}};
+  /* The lines that start inside math running over lines (multilineMath): a Name: there is math. */
+  ctx.math = multilineMath(ctx.lines.join('\n')).map(span => span.to >= 0);
   const blocks = parseSequence(ctx, new Set(), 0);
   const steps = Math.max(ctx.maxStep, maxStepInBlocks(blocks));
   return {blocks, steps, warnings:ctx.warnings, ...ctx.fields};
@@ -7821,7 +7861,7 @@ function renderBlockText(block, indent = 0) {
     }
     case 'code':
       lines.push(`${pad}Code${joinArgs(block.lang || '', commonArgs(block))}:`);
-      lines.push(indentText(String(block.content ?? '').split('\n').map(escapeStructuralLine).join('\n'), indent + 2));
+      lines.push(indentText(String(block.content ?? '').split('\n').map(line => escapeStructuralLine(line)).join('\n'), indent + 2));
       lines.push(`${pad}End`);
       break;
     case 'columns': {
@@ -7915,6 +7955,10 @@ function runRoundTripSelfTest() {
       {type:'image',src:'figures/a-1.png',caption:'',width:'100%',fit:'contain',focus:'center',step:0,until:0,only:true},
       {type:'image',src:'figures/a-2.png',caption:'',width:'100%',fit:'contain',focus:'center',step:1,until:1,only:true},
       {type:'text',size:'small',content:'Only from step 2',step:2,only:true},
+      {type:'text',size:'normal',content:'$$\nV(s) := \\max_a u(s,a)\n  + \\beta V(s\')\n- c\n$$',step:0},
+      {type:'list',ordered:false,start:1,progressive:false,size:'normal',step:0,items:[
+        {content:'Cost \\[a\n+ b\nF: X \\to Y\\]'},{content:'Next'}
+      ]},
       {type:'list',ordered:true,start:3,progressive:false,size:'normal',align:'center',step:0,items:[
         {number:3,content:'Three\n// - Five',step:1,until:2},{number:7,content:'Seven\nwrapped',step:3},
         {number:8,content:'Swapped in',step:4,until:4,only:true},{number:9,content:'Then this // note',step:5,only:true}
@@ -13207,7 +13251,7 @@ function expandSingleLetterShortcut(event) {
   const current = textarea.value.slice(lineStart, cursor);
   const match = current.match(/^([ \t]*)([A-Za-z])$/);
   const name = match && LETTER_SHORTCUTS[match[2]];
-  if (!name) return;
+  if (!name || insideOpenMath(textarea.value, lineStart)) return;
   event.preventDefault();
   insertTemplate(textarea, DIRECTIVE_TEMPLATES[name], lineStart + match[1].length, cursor, match[1]);
 }
@@ -13287,6 +13331,7 @@ function suggestionContext(textarea, manual) {
     if (equals > 0) return {kind: 'value', name, key: chunk.slice(0, equals).trim().toLowerCase(), ...range(chunk.slice(equals + 1).trimStart(), /^[^;)]*/)};
     return {kind: 'option', name, written, ...range(chunk, /^[A-Za-z]*/)};
   }
+  if (insideOpenMath(value, lineStart)) return null;
   const inside = openContainers(value.slice(0, lineStart).split('\n')).at(-1) || '';
   if ((match = before.match(/^([ \t]*)(\[[A-Za-z ]*\d*)$/)) && inside !== 'code' && inside !== 'table') return {kind: 'step', ...range(match[2], /^[A-Za-z \d]*\]?/), lineStart};
   if ((match = before.match(/^([ \t]*)([A-Za-z]*)$/))) {
@@ -13513,7 +13558,7 @@ function continueLineOnEnter(textarea) {
   if (isCommentLine(before)) return false;
   const lineBreak = value.indexOf('\n', end);
   const rest = value.slice(end, lineBreak < 0 ? value.length : lineBreak);
-  const item = before.match(/^([ \t]*)([-*+•]|\d{1,3}[.)]|\((?:[ivx]+|[a-z])\))([ \t]+)(.*)$/i);
+  const item = !insideOpenMath(value, lineStart) && before.match(/^([ \t]*)([-*+•]|\d{1,3}[.)]|\((?:[ivx]+|[a-z])\))([ \t]+)(.*)$/i);
   if (item) {
     if (!item[4].trim() && !rest.trim()) {
       /* An empty second-level item goes up a level first, as in a word processor. */
@@ -13528,6 +13573,17 @@ function continueLineOnEnter(textarea) {
   if (!indent || !before.trim()) return false;
   replaceEditorText(textarea, `\n${indent}`, start, end);
   return true;
+}
+/* Whether a position is inside math opened earlier in its paragraph and not closed before it ($$,
+   \[ or \(), as while an equation is typed over several lines. There a line's start is math, not a
+   list item or a command, so Enter, Tab, the t:-style shortcuts and the command suggestions leave
+   it alone. */
+function insideOpenMath(value, position) {
+  const before = String(value).slice(0, position);
+  if (!/\$\$|\\[[(]/.test(before)) return false;
+  let paragraphStart = 0;
+  for (const blank of before.matchAll(/\n[ \t]*\n/g)) paragraphStart = blank.index + blank[0].length;
+  return /(?<!\\)\$\$|(?<!\\)\\[[(]/.test(hideComments(before.slice(paragraphStart)).replace(MATH_SEGMENTS, ''));
 }
 /* Tab on a list item makes it a second-level item, and Shift+Tab (or Enter on an empty one) makes a
    second-level item the next top-level one. The marker changes with the level, as the parser reads
@@ -13546,7 +13602,7 @@ function changeListLevel(textarea, outdent) {
   const lineEnd = lineBreak < 0 ? value.length : lineBreak;
   if (end > lineEnd) return false;
   const line = value.slice(lineStart, lineEnd);
-  if (isCommentLine(line)) return false;
+  if (isCommentLine(line) || insideOpenMath(value, lineStart)) return false;
   /* The lines of this paragraph above the cursor's line, nearest first. */
   const above = [];
   for (const previous of value.slice(0, lineStart).split('\n').slice(0, -1).reverse()) { if (!previous.trim()) break; above.push(previous); }
@@ -14441,7 +14497,18 @@ function highlightInline(text) {
 function highlightSlideText(text) {
   let code = false, table = false, columns = false;
   const commentAt = commentColumns(text);
-  const lines = String(text ?? '').split('\n').map((line, index) => {
+  const source = String(text ?? '').split('\n');
+  /* Math that runs over lines (multilineMath), found with Code and Table rows left out, so a $$ in
+     code pairs with nothing. Those parts of a line are coloured as math. */
+  let inCode = false, inTable = false;
+  const math = multilineMath(source.map(line => {
+    if (inCode || inTable) { if (/^\s*End\s*$/.test(line)) inCode = inTable = false; return ''; }
+    const directive = !isCommentLine(line) && line.match(/^\s*(code|table)(?:\([^)\n]*\))?\s*:(.*)$/i);
+    if (directive?.[1].toLowerCase() === 'code') { inCode = true; return ''; }
+    if (directive && !takeComments(directive[2]).value.trim()) inTable = true;
+    return line;
+  }).join('\n'));
+  const lines = source.map((line, index) => {
     if (code) {
       if (/^\s*End\s*$/.test(line)) { code = false; return hlSpan('block', line); }
       return hlSpan('code', line);
@@ -14450,9 +14517,15 @@ function highlightSlideText(text) {
     if (/^\s*End\s*$/.test(line)) { if (table) table = false; else columns = false; return hlSpan('block', line); }
     if (columns && /^\s*---\s*$/.test(line)) return hlSpan('block', line);
     if (/^\s*\[(?:End\s+)?Step\s+\d+\]\s*$/i.test(line)) return hlSpan('block', line);
-    /* A comment at the end of the line (commentColumns) is greyed; the rest is read without it. */
-    const body = commentAt[index] >= 0 ? line.slice(0, commentAt[index]) : line;
-    const tail = body === line ? '' : hlSpan('comment', line.slice(body.length));
+    /* Math begun on a line above runs to `to`, and math from `from` goes on below: both are coloured
+       as math. A comment at the end of the line (commentColumns) is greyed. The text left between
+       them is read as usual, except that a line starting inside math has no command or list marker. */
+    const {to, from} = math[index];
+    const start = Math.max(0, to), end = from >= 0 ? from : line.length;
+    const cut = commentAt[index] >= start && commentAt[index] < end ? commentAt[index] : end;
+    const body = line.slice(start, cut);
+    const tail = hlSpan('comment', line.slice(cut, end)) + hlSpan('math', line.slice(end));
+    if (to >= 0) return hlSpan('math', line.slice(0, start)) + highlightInline(body) + tail;
     const directive = body.match(/^(\s*)([A-Za-z]+)(\([^)\n]*\))?(\s*:)(.*)$/);
     if (directive && HIGHLIGHT_DIRECTIVES.has(directive[2].toLowerCase())) {
       const [, indent, name, args = '', colon, rest] = directive;
