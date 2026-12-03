@@ -654,6 +654,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 }
 
 .future-step, .past-step { visibility: hidden !important; }
+/* only (Beamer's \only): outside its steps the block takes no space either. */
+.future-step[data-only], .past-step[data-only] { display: none !important; }
 .slide-frame[data-overflow="true"]::after {
   content: "";
   position: absolute;
@@ -5767,7 +5769,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides dffd09173ab8 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 7a6602e32cdb by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -6455,7 +6457,7 @@ const DECK_SCHEMA = {
     block:{
       type:'object',required:['type'],properties:{
         type:{enum:['title','text','list','quote','image','break','rule','website','code','columns','table','comment','references']},
-        id:{type:'string'},step:{type:'integer',minimum:0},until:{type:'integer',minimum:0},align:{enum:['left','center','right']},
+        id:{type:'string'},step:{type:'integer',minimum:0},until:{type:'integer',minimum:0},only:{type:'boolean'},align:{enum:['left','center','right']},
         start:{type:'integer',minimum:1},progressive:{type:'boolean'},columnAlign:{type:'array',items:{enum:['l','c','r']}}
       }
     }
@@ -6468,7 +6470,7 @@ function collectUnknownKeys(object, allowed, path, errors) {
 }
 function validateBlockInput(block, path, errors) {
   if (!block || typeof block !== 'object' || Array.isArray(block)) { errors.push(`${path} must be a block object.`); return; }
-  const common = ['type','id','step','until','align'];
+  const common = ['type','id','step','until','only','align'];
   const specific = {
     title:['content'], text:['size','content'], list:['ordered','size','start','progressive','items'], quote:['content','source'],
     image:['src','caption','width','fit','focus'], break:['lines'], rule:[], website:['src','poster'],
@@ -6486,7 +6488,7 @@ function validateBlockInput(block, path, errors) {
     });
   }
   if (block.type === 'list' && Array.isArray(block.items)) {
-    block.items.forEach((item,index) => collectUnknownKeys(item, new Set(['content','step','until','number']), `${path}.items[${index}]`, errors));
+    block.items.forEach((item,index) => collectUnknownKeys(item, new Set(['content','step','until','only','number']), `${path}.items[${index}]`, errors));
   }
   if (block.type === 'table' && block.src != null && typeof block.src !== 'string') errors.push(`${path}.src must be a string (a table file's path).`);
   if (block.type === 'table' && Array.isArray(block.rows)) {
@@ -6794,6 +6796,8 @@ function normalizeBlock(block) {
   const legacyTableColumnAlign = out.type === 'table' && Array.isArray(out.align) ? out.align.slice() : null;
   out.step = Math.max(0, Math.trunc(Number(out.step) || 0));
   if (out.until != null) out.until = Math.max(out.step || 0, Math.trunc(Number(out.until) || 0));
+  /* only: outside its steps the block takes no space (Beamer's \only); stored only when true. */
+  if (out.only) out.only = true; else delete out.only;
   if (out.align != null && typeof out.align !== 'string') delete out.align;
   if (out.align && !['left','center','right'].includes(out.align)) delete out.align;
   switch (out.type) {
@@ -6813,6 +6817,7 @@ function normalizeBlock(block) {
         const normalized = {content: String(item?.content ?? '')};
         if (itemStep != null) normalized.step = itemStep;
         if (item?.until != null) normalized.until = Math.max(itemStep || 0, Math.trunc(Number(item.until) || 0));
+        if (item?.only) normalized.only = true;
         if (out.ordered) normalized.number = Math.max(1, Math.trunc(Number(item?.number) || (out.start + index)));
         return normalized;
       }) : [];
@@ -6835,7 +6840,7 @@ function normalizeBlock(block) {
     case 'comment':
       /* Every line a comment line, so the text form reads back as the same comment. */
       out.content = String(out.content ?? '').split('\n').map(line => isCommentLine(line) ? line.trim() : `// ${line.trim()}`.trimEnd()).join('\n');
-      delete out.step; delete out.until; delete out.align;
+      delete out.step; delete out.until; delete out.only; delete out.align;
       break;
     case 'columns':
       out.widths = Array.isArray(out.widths) && out.widths.length ? out.widths.map(n => Math.max(.01, Number(n) || 1)) : [];
@@ -7066,11 +7071,11 @@ async function preserveCurrentAsPrevious(reason = 'replaced by another deck') {
 }
 
 /* ---------- Text grammar ---------- */
+const MATH_SEGMENTS = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$(?!\d))/g;
 function maskMathSegments(text) {
   const tokens = [];
   const source = String(text ?? '');
-  const pattern = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$(?!\d))/g;
-  const masked = source.replace(pattern, value => {
+  const masked = source.replace(MATH_SEGMENTS, value => {
     const token = `\uE100${tokens.length}\uE101`;
     tokens.push(value);
     return token;
@@ -7165,6 +7170,7 @@ function parseStepValue(value, fallback = 0) {
 }
 function commonBlockProps(parsedArgs, currentStep) {
   const props = parseStepValue(parsedArgs.args.step, currentStep);
+  if (parsedArgs.positional.some(value => value.toLowerCase() === 'only')) props.only = true;
   const align = String(parsedArgs.args.align || '').toLowerCase();
   if (['left','center','right','l','c','r'].includes(align)) props.align = ({l:'left',c:'center',r:'right'}[align] || align);
   return props;
@@ -7224,9 +7230,50 @@ function isControlLine(line) {
 /* A line starting with // is a comment: it stays in the slide text and in the deck but is never shown
    (displaySlide removes it). Comment lines between blocks form a comment block; a comment line inside
    a title, paragraph, list item, quote, header or aside stays in that text, and one inside a table is
-   a one-cell row. A line starting with \// shows as a literal //. Code blocks keep every line as code. */
+   a one-cell row. A line starting with \// shows as a literal //. Code blocks keep every line as code.
+   A // after a space or tab also starts a comment, to the end of its line (commentColumns): it stays
+   in the text it ends and is hidden with it. Outside text, the parser moves one after a path (Image,
+   Website, Background, a table's file) to a comment line of its own, and in a table row keeps it in
+   the row's last cell. */
 function isCommentLine(line) { return /^[ \t]*\/\//.test(String(line ?? '')); }
 function isCommentRow(row) { return Array.isArray(row) && row.length === 1 && typeof row[0] === 'string' && isCommentLine(row[0]); }
+/* For each line of a text, the column of the // that starts its comment, or -1: a // at the start of
+   the line (after any indent) or after a space or tab, outside math. So https:// and \// are not
+   comments. Math is taken from the whole text, as a $$...$$ may span lines. */
+function commentColumns(text) {
+  const source = String(text ?? '');
+  if (!source.includes('//')) return source.split('\n').map(() => -1);
+  const masked = /[$\\]/.test(source) ? source.replace(MATH_SEGMENTS, value => value.replace(/[^\n]/g, 'x')) : source;
+  return masked.split('\n').map(line => { const match = line.match(/(^|[ \t])\/\//); return match ? match.index + match[1].length : -1; });
+}
+/* A text as shown: comment lines and comments at the ends of lines removed, and a \// that starts a
+   line or follows a space shown as //. Lines left empty by removed comment lines close up. */
+function hideComments(text) {
+  const source = String(text ?? '');
+  if (!source.includes('//')) return source;
+  const columns = commentColumns(source), lines = source.split('\n');
+  const kept = [];
+  lines.forEach((line, index) => {
+    if (isCommentLine(line)) return;
+    const shown = columns[index] < 0 ? line : line.slice(0, columns[index]).trimEnd();
+    kept.push(shown.replace(/(^|[ \t])\\(?=\/\/)/g, '$1'));
+  });
+  if (kept.length === lines.length) return kept.join('\n');
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+}
+/* A value split from the comments at the ends of its lines (for paths, which cannot hold them). */
+function takeComments(value) {
+  const source = String(value ?? '');
+  const columns = commentColumns(source), comments = [];
+  if (columns.every(column => column < 0)) return {value: source, comments};
+  const lines = source.split('\n').map((line, index) => {
+    if (columns[index] < 0) return line;
+    comments.push(line.slice(columns[index]).trim());
+    return line.slice(0, columns[index]).trimEnd();
+  });
+  return {value: lines.join('\n'), comments};
+}
+const commentBlock = comments => comments.length ? [{type:'comment', content: comments.join('\n')}] : [];
 function gatherDirectiveValue(ctx, firstValue, {stopAtComments = false} = {}) {
   const parts = [firstValue];
   while (ctx.index < ctx.lines.length) {
@@ -7258,14 +7305,15 @@ function parseListLine(line) {
   const match = String(line ?? '').match(/^(\s*)(?:(\d{1,3})\.|([-*+]))\s+(.+)$/);
   if (!match) return null;
   let content = match[4];
-  let itemStep = null, itemUntil = null;
-  const stepMeta = content.match(/^\[step=(\d+)(?:\s*-\s*(\d+))?\]\s+(.*)$/i);
+  let itemStep = null, itemUntil = null, itemOnly = false;
+  const stepMeta = content.match(/^\[step=(\d+)(?:\s*-\s*(\d+))?(\s*;\s*only)?\]\s+(.*)$/i);
   if (stepMeta) {
     itemStep = Math.max(0, Number(stepMeta[1]));
     itemUntil = stepMeta[2] == null ? null : Math.max(itemStep, Number(stepMeta[2]));
-    content = stepMeta[3];
+    itemOnly = !!stepMeta[3];
+    content = stepMeta[4];
   }
-  return {ordered:!!match[2], number:match[2] ? Number(match[2]) : null, marker:match[2] ? `${match[2]}.` : match[3], indent:indentWidth(match[1]), content, itemStep, itemUntil};
+  return {ordered:!!match[2], number:match[2] ? Number(match[2]) : null, marker:match[2] ? `${match[2]}.` : match[3], indent:indentWidth(match[1]), content, itemStep, itemUntil, itemOnly};
 }
 function makeTextBlocks(raw, size, ctx, props = {}) {
   const lines = cleanText(raw).split('\n');
@@ -7289,6 +7337,7 @@ function makeTextBlocks(raw, size, ctx, props = {}) {
         if (match.itemStep != null) {
           item.step = match.itemStep;
           if (match.itemUntil != null) item.until = match.itemUntil;
+          if (match.itemOnly) item.only = true;
         } else if (props.progressive) {
           item.step = progressiveStart + items.length;
         }
@@ -7308,6 +7357,7 @@ function makeTextBlocks(raw, size, ctx, props = {}) {
       }
       const block = {type:'list', ordered, start, progressive:!!props.progressive, size, items, step:props.step ?? ctx.step};
       if (props.until != null) block.until = props.until;
+      if (props.only) block.only = true;
       if (props.align) block.align = props.align;
       blocks.push(block);
       ctx.maxStep = Math.max(ctx.maxStep, maxStepInBlocks([block]));
@@ -7326,6 +7376,7 @@ function makeTextBlocks(raw, size, ctx, props = {}) {
     const aligned = extractLegacyLineAlign(paragraph.join('\n'), props.align);
     const block = {type:'text', size, content: aligned.content, step:props.step ?? ctx.step};
     if (props.until != null) block.until = props.until;
+    if (props.only) block.only = true;
     if (aligned.align) block.align = aligned.align;
     blocks.push(block);
   }
@@ -7362,7 +7413,16 @@ function decodeStructuredTableCell(value) {
    holding only < joins the cell to its left (a column span; \< is a literal <), and <br> in a cell
    breaks its line; the renderer does both. */
 function parseTableRow(line) {
-  return splitOutsideMath(line, '|').map(cell => { const value = cell.trim(); return decodeStructuredTableCell(value) || value; });
+  /* A comment at the end of the row (commentColumns) runs to the end of the line, so it stays, pipes
+     included, in the row's last cell, where displaySlide hides it. */
+  const text = String(line ?? ''), column = commentColumns(text)[0];
+  const cells = splitOutsideMath(column < 0 ? text : text.slice(0, column), '|').map(cell => { const value = cell.trim(); return decodeStructuredTableCell(value) || value; });
+  if (column >= 0) {
+    const comment = splitOutsideMath(text.slice(column), '|').join('|').trim();
+    if (typeof cells.at(-1) === 'string') cells[cells.length - 1] = `${cells.at(-1)} ${comment}`.trim();
+    else cells.push(comment);
+  }
+  return cells;
 }
 const isTableSpanCell = cell => typeof cell === 'string' && cell.trim() === '<';
 /* The rows of a table read from a file (Table(...): path), by the file's extension:
@@ -7501,7 +7561,7 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
     const parsedArgs = parseArgString(directive.argsRaw);
     ctx.warnings.push(...optionWarnings(directive.name, parsedArgs, lineNumber));
     const progressive =parsedArgs.positional.some(value => value.toLowerCase() === 'steps') || parsedArgs.args.steps != null;
-    const valuePositionals = parsedArgs.positional.filter(value => value.toLowerCase() !== 'steps');
+    const valuePositionals = parsedArgs.positional.filter(value => !['steps', 'only'].includes(value.toLowerCase()));
     const props = {...commonBlockProps(parsedArgs, ctx.step), progressive};
     if (progressive && parsedArgs.args.steps && /^\d+$/.test(parsedArgs.args.steps)) props.progressiveStart = Math.max(1, Number(parsedArgs.args.steps));
     const positional = valuePositionals.join(';').trim();
@@ -7511,7 +7571,11 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       if (ctx.step > 0) ctx.warnings.push(`Line ${lineNumber}: ${directive.name} is slide-level metadata and remains visible outside step regions.`);
       if (directive.name === 'header') ctx.fields.header = value;
       if (directive.name === 'aside') ctx.fields.aside = value;
-      if (directive.name === 'background') ctx.fields.background = value ? {src:value, mode: positional.toLowerCase() === 'full' ? 'full' : 'tint'} : null;
+      if (directive.name === 'background') {
+        const {value: src, comments} = takeComments(value);
+        ctx.fields.background = src.trim() ? {src:src.trim(), mode: positional.toLowerCase() === 'full' ? 'full' : 'tint'} : null;
+        blocks.push(...commentBlock(comments));
+      }
       continue;
     }
 
@@ -7539,7 +7603,8 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       const rows = [];
       /* Table(...): path reads its rows from a file (see parseTableFile) and has no rows or End. An
          End right after it, written out of habit, is dropped, except inside Columns, whose End it is. */
-      const src = directive.value.trim();
+      const {value: path, comments} = takeComments(directive.value);
+      const src = path.trim();
       if (src) {
         let next = ctx.index;
         while (next < ctx.lines.length && !ctx.lines[next].trim()) next++;
@@ -7565,7 +7630,7 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       }
       const block = {type:'table', ...(src ? {src} : {}), widths, headerRows, headerCols, columnAlign:parseAlignList(columnAlignValue), rows, ...props};
       delete block.progressive;
-      blocks.push(block);
+      blocks.push(block, ...commentBlock(comments));
       continue;
     }
 
@@ -7622,6 +7687,7 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       const aligned = extractLegacyLineAlign(value, props.align);
       const block = {type:'title', content:aligned.content, step:props.step};
       if (props.until != null) block.until = props.until;
+      if (props.only) block.only = true;
       if (aligned.align) block.align = aligned.align;
       blocks.push(block);
     } else if (['bigtext','text','smalltext','tinytext'].includes(directive.name)) {
@@ -7630,10 +7696,12 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       const aligned = extractLegacyLineAlign(value, props.align);
       const block = {type:'quote', content:aligned.content, source:positional, step:props.step};
       if (props.until != null) block.until = props.until;
+      if (props.only) block.only = true;
       if (aligned.align) block.align = aligned.align;
       blocks.push(block);
     } else if (directive.name === 'image') {
-      const parts = splitOutsideMath(value, '|');
+      const {value: path, comments} = takeComments(value);
+      const parts = splitOutsideMath(path, '|');
       const src = (parts.shift() || '').trim();
       const caption = parts.join('|').trim();
       const width = positional || parsedArgs.args.width || '100%';
@@ -7641,12 +7709,13 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
       const focus = parsedArgs.args.focus || 'center';
       const block = {type:'image', src, caption, width, fit, focus, ...props};
       delete block.progressive;
-      blocks.push(block);
+      blocks.push(block, ...commentBlock(comments));
     } else if (directive.name === 'website') {
-      const parts = splitOutsideMath(value, '|');
+      const {value: path, comments} = takeComments(value);
+      const parts = splitOutsideMath(path, '|');
       const block = {type:'website', src:(parts[0] || '').trim(), poster:(parts.slice(1).join('|') || parsedArgs.args.poster || '').trim(), ...props};
       delete block.progressive;
-      blocks.push(block);
+      blocks.push(block, ...commentBlock(comments));
     }
     ctx.maxStep = Math.max(ctx.maxStep, maxStepInBlocks(blocks));
   }
@@ -7675,6 +7744,7 @@ function commonArgs(block, extras = []) {
   if (block?.align) args.push(`align=${block.align}`);
   const step = stepArg(block);
   if (step) args.push(step);
+  if (block?.only) args.push('only');
   return args.filter(Boolean);
 }
 function indentText(text, spaces = 2) {
@@ -7691,7 +7761,8 @@ function renderListItemText(item, block, index) {
   const progressiveBase = block.progressive ? Math.max(1, Number(block.items?.[0]?.step) || effectiveBlockStep(block) || 1) : null;
   const progressiveExpected = block.progressive ? progressiveBase + index : null;
   const isCanonicalProgressive = block.progressive && step === progressiveExpected && until == null;
-  if (step != null && !isCanonicalProgressive) meta = ` [step=${step}${until != null ? `-${until}` : ''}]`;
+  if (item?.only) meta = ` [step=${step ?? 0}${until != null ? `-${until}` : ''}; only]`;
+  else if (step != null && !isCanonicalProgressive) meta = ` [step=${step}${until != null ? `-${until}` : ''}]`;
   const contentLines = escapeDirectiveValue(item?.content || '').split('\n');
   const first = `${marker}${meta} ${contentLines.shift() || ''}`;
   return [first, ...contentLines.map(line => `  ${line}`)].join('\n');
@@ -7839,8 +7910,13 @@ function runRoundTripSelfTest() {
       {type:'comment',content:'// A note\n// Image: old.png'},
       {type:'title',content:'Title\n// hidden line',align:'center',step:1,until:2},
       {type:'text',size:2.4,content:'Right text\n// hidden line\n\\// literal',align:'right',step:0},
+      {type:'text',size:'normal',content:'Shown // a comment at the end\nA \\// literal and $a // b$ math',step:0},
+      {type:'image',src:'figures/a-1.png',caption:'',width:'100%',fit:'contain',focus:'center',step:0,until:0,only:true},
+      {type:'image',src:'figures/a-2.png',caption:'',width:'100%',fit:'contain',focus:'center',step:1,until:1,only:true},
+      {type:'text',size:'small',content:'Only from step 2',step:2,only:true},
       {type:'list',ordered:true,start:3,progressive:false,size:'normal',align:'center',step:0,items:[
-        {number:3,content:'Three\n// - Five',step:1,until:2},{number:7,content:'Seven\nwrapped',step:3}
+        {number:3,content:'Three\n// - Five',step:1,until:2},{number:7,content:'Seven\nwrapped',step:3},
+        {number:8,content:'Swapped in',step:4,until:4,only:true},{number:9,content:'Then this // note',step:5,only:true}
       ]},
       {type:'list',ordered:false,start:1,progressive:true,size:'big',step:0,items:[
         {content:'First',step:1},{content:'Second\n• nested\nwrapped\n1) numbered\n(ii) roman',step:2}
@@ -7853,21 +7929,28 @@ function runRoundTripSelfTest() {
       {type:'code',lang:'python',content:'print("x")\n\\End\n\\---',step:1},
       {type:'columns',widths:[2,1],valign:'top',align:'center',step:1,columns:[
         {blocks:[{type:'comment',content:'// Left note'},{type:'text',size:'small',content:'Left',step:0}]},
-        {blocks:[{type:'text',size:'normal',content:'Right',step:3,until:4}]}
+        {blocks:[{type:'text',size:'normal',content:'Right',step:3,until:4},{type:'image',src:'b.png',caption:'',width:'50%',fit:'contain',focus:'center',step:5,only:true}]}
       ]},
       {type:'table',widths:[2,1],headerRows:1,headerCols:1,columnAlign:['l','r'],align:'center',step:2,rows:[
         ['Name','Value'],['// Old | 1'],['\\// literal','2'],['A',{blocks:[{type:'text',size:'tiny',content:'Rich **cell**',step:0}]}],
-        ['Spans','<'],['Two<br>lines','\\<']
+        ['Spans','<'],['Two<br>lines','\\<'],['Noted','3 // a note | with a pipe']
       ]},
       {type:'table',src:'tables/results.csv',widths:[2,1,1],headerRows:2,headerCols:0,columnAlign:['l','r','r'],step:1,rows:[]},
       {type:'references',size:'small',count:6,step:1},
       {type:'references',size:'tiny',align:'left',step:0},
-      {type:'references',size:.8,step:2,until:3}
+      {type:'references',size:.8,step:2,until:3,only:true}
     ]
   };
   const expected = normalizedBodyModel(fixture);
   const actual = roundTripBodyModel(fixture);
   if (JSON.stringify(stableObject(expected)) !== JSON.stringify(stableObject(actual))) return {ok:false, expected, actual};
+  /* Comments as shown (hideComments) and as the parser takes them off a path. */
+  const shown = [
+    ['Text // note', 'Text'], ['See https://example.com/a//b', 'See https://example.com/a//b'], ['A \\// literal', 'A // literal'],
+    ['$a // b$ math // note', '$a // b$ math'], ['One\n// whole line\nTwo // tail', 'One\nTwo'], ['// only', '']
+  ].filter(([text, want]) => hideComments(text) !== want);
+  const image = parseBody('Image: figures/x.png // old version').blocks;
+  if (shown.length || image.length !== 2 || image[0].src !== 'figures/x.png' || image[1].content !== '// old version') return {ok:false, comments:shown, image};
   return {ok:true};
 }
 
@@ -8779,9 +8862,8 @@ function expandCitations(text, lookup, {links = true} = {}) {
     return info?.target && links ? `[${label}](#${info.target})` : label;
   });
 }
-/* The texts of a slide that show (title, text, lists, quotes, table cells, header, aside), without
-   comment lines; code and notes are left out. */
-const withoutCommentLines = text => String(text ?? '').split('\n').filter(line => !isCommentLine(line)).join('\n');
+/* The texts of a slide that show (title, text, lists, quotes, table cells, header, aside); code and
+   notes are left out. Callers drop the comments with hideComments. */
 function slideTexts(slide, visit) {
   const walk = blocks => (blocks || []).forEach(block => {
     if (!block) return;
@@ -8800,7 +8882,7 @@ function slideTexts(slide, visit) {
 }
 function slideCitationKeys(slide) {
   const keys = [];
-  slideTexts(slide, text => { if (text && /cite/i.test(text)) keys.push(...citationKeysIn(withoutCommentLines(text))); });
+  slideTexts(slide, text => { if (text && /cite/i.test(text)) keys.push(...citationKeysIn(hideComments(text))); });
   return keys;
 }
 /* Citation keys of the whole deck, in order; hidden slides only when asked (a portable copy keeps
@@ -8996,7 +9078,7 @@ function slideLinkWarnings(deckSlide) {
   const ids = new Set((state.deck?.slides || []).map(slide => slide.id));
   const broken = new Set();
   slideTexts(deckSlide, text => {
-    for (const match of withoutCommentLines(String(text ?? '')).matchAll(/\]\(#([^)\s]+)\)/g)) if (!ids.has(match[1])) broken.add(match[1]);
+    for (const match of hideComments(text).matchAll(/\]\(#([^)\s]+)\)/g)) if (!ids.has(match[1])) broken.add(match[1]);
   });
   return [...broken].map(id => ({text:`No slide has the ID ${id}, so the link to #${id} goes nowhere.`, find:`(#${id})`}));
 }
@@ -9018,35 +9100,27 @@ function missingImageWarnings(deckSlide) {
 
 /* ---------- Comments are never shown ----------
    displaySlide() is the copy of a slide that the renderer, the navigation bar and the lint draw from:
-   comment blocks, comment lines and comment table rows removed (a block, list item or row left empty
-   by that goes too), and a \// that starts a line shown as //. The deck keeps every comment. */
-const unescapeCommentMark = line => String(line ?? '').replace(/^([ \t]*)\\(?=\/\/)/, '$1');
-function hideCommentLines(text) {
-  const source = String(text ?? '');
-  if (!/^[ \t]*\\?\/\//m.test(source)) return source;
-  const lines = source.split('\n');
-  const kept = lines.filter(line => !isCommentLine(line)).map(unescapeCommentMark);
-  if (kept.length === lines.length) return kept.join('\n');
-  return kept.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
-}
+   comment blocks, comment lines, comments at the ends of lines (hideComments) and comment table rows
+   removed (a block, list item or row left empty by that goes too), and a \// shown as //. The deck
+   keeps every comment. */
 function displayBlocks(blocks) {
   const emptied = (before, after) => String(before ?? '').trim() !== '' && !after.trim();
   return (blocks || []).flatMap(block => {
     switch (block.type) {
       case 'comment': return [];
       case 'title': case 'text': case 'quote': {
-        const content = hideCommentLines(block.content);
+        const content = hideComments(block.content);
         return emptied(block.content, content) ? [] : [{...block, content}];
       }
       case 'list': {
-        const items = block.items.map(item => ({...item, content: hideCommentLines(item.content)})).filter((item, index) => !emptied(block.items[index].content, item.content));
+        const items = block.items.map(item => ({...item, content: hideComments(item.content)})).filter((item, index) => !emptied(block.items[index].content, item.content));
         return items.length || !block.items.length ? [{...block, items}] : [];
       }
       case 'columns': return [{...block, columns: block.columns.map(column => ({...column, blocks: displayBlocks(column.blocks)}))}];
       case 'table': {
         const table = block.src ? tableFromFile(block) : block;
         if (table.file) return [table];
-        const cell = value => value && typeof value === 'object' && Array.isArray(value.blocks) ? {...value, blocks: displayBlocks(value.blocks)} : unescapeCommentMark(value);
+        const cell = value => value && typeof value === 'object' && Array.isArray(value.blocks) ? {...value, blocks: displayBlocks(value.blocks)} : typeof value === 'string' ? hideComments(value) : value;
         return [{...table, rows: table.rows.filter(row => !isCommentRow(row)).map(row => row.map(cell))}];
       }
       default: return [block];
@@ -9054,7 +9128,7 @@ function displayBlocks(blocks) {
   });
 }
 function displaySlide(slide) {
-  const shown = {...slide, header: hideCommentLines(slide.header), aside: hideCommentLines(slide.aside), blocks: displayBlocks(slide.blocks)};
+  const shown = {...slide, header: hideComments(slide.header), aside: hideComments(slide.aside), blocks: displayBlocks(slide.blocks)};
   /* Citations and References blocks (see citationContext); most decks have neither. */
   if (!state.deck?.meta.bib && !slideReferenceBlocks(slide).length && !slideCitationKeys(slide).length) return shown;
   const context = citationContext();
@@ -9262,7 +9336,7 @@ function citeBlocks(blocks, context, slide) {
   });
 }
 function referencesDisplayBlock(block, context, slide) {
-  const base = {step:block.step || 0, ...(block.until != null ? {until:block.until} : {}), ...(block.align ? {align:block.align} : {})};
+  const base = {step:block.step || 0, ...(block.until != null ? {until:block.until} : {}), ...(block.only ? {only:true} : {}), ...(block.align ? {align:block.align} : {})};
   const note = text => ({type:'references', ...base, note:text});
   const {bib, slots} = context;
   if (!bib.sources.length) return note('References: name a .bib file in Deck settings (Bibliography).');
@@ -9551,6 +9625,7 @@ function applyStepAttributes(element, item) {
   const step = Number(item?.step) || 0;
   if (step > 0) element.dataset.step = String(step);
   if (item?.until != null) element.dataset.until = String(Number(item.until) || 0);
+  if (item?.only) element.dataset.only = 'true';
   if (item?.align) element.classList.add(`align-${item.align}`);
 }
 /* Second-level items. The parser folds an item's indented continuation lines into its content (an
@@ -9771,7 +9846,8 @@ function inferredLayout(slide) {
   if (slide.layout && slide.layout !== 'auto') return slide.layout;
   const meaningful = slide.blocks.filter(block => !['break', 'rule', 'comment'].includes(block.type));
   const nonTitles = meaningful.filter(block => block.type !== 'title');
-  if (meaningful.length === 1 && meaningful[0].type === 'image') return 'full';
+  /* One image, or images that each show only at their own steps (an image swap), fill the frame. */
+  if (meaningful.length && meaningful.every(block => block.type === 'image') && (meaningful.length === 1 || meaningful.every(block => block.only))) return 'full';
   if (nonTitles.length === 1 && ['quote'].includes(nonTitles[0].type)) return 'statement';
   if (nonTitles.length === 1 && nonTitles[0].type === 'text' && nonTitles[0].size === 'big') return 'statement';
   if (meaningful.some(block => ['table','columns'].includes(block.type))) return 'data';
@@ -9808,7 +9884,7 @@ function navbarModel(deck) {
   const partOf = new Map(), sectionOf = new Map();
   let part = null, section = null, afterFinal = false;
   deck.slides.forEach(slide => {
-    const name = hideCommentLines(slide.header).trim();
+    const name = hideComments(slide.header).trim();
     const appendix = /^appendix$/i.test(name);
     if (!part || slide.part || afterFinal || appendix) { part = {sections: []}; section = null; }
     afterFinal = !!slide.final;
@@ -10339,6 +10415,38 @@ function fitTableColumns(frame) {
     cols.forEach((col, index) => { col.style.width = `${(widths[index] / total * 100).toFixed(3)}%`; });
   });
 }
+/* The reveal states to measure in a frame whose layout changes with the step: one with an only block,
+   which takes no space outside its steps. Each state where something starts or stops showing. */
+function onlyRevealSteps(frame) {
+  if (!frame.querySelector('[data-only]')) return null;
+  const steps = new Set([0]);
+  let last = 0;
+  frame.querySelectorAll('[data-step], [data-until]').forEach(element => {
+    const start = Math.max(0, Number(element.dataset.step) || 0);
+    steps.add(start);
+    last = Math.max(last, start);
+    if (element.dataset.until != null) {
+      const until = Math.max(start, Number(element.dataset.until) || 0);
+      steps.add(until + 1);
+      last = Math.max(last, until);
+    }
+  });
+  return [...steps].filter(step => step <= last).sort((a, b) => a - b);
+}
+/* Overflow of a canonical frame (all blocks shown). With only blocks, of each reveal state instead,
+   so one scale (--fit) fits every step and the text keeps its size from step to step. */
+function frameOverflow(frame, revealSteps) {
+  if (!revealSteps) return semanticOverflow(frame);
+  let found = {overflow:false, reasons:[]};
+  for (const step of revealSteps) {
+    applyReveal(frame, step);
+    const measure = semanticOverflow(frame);
+    if (measure.overflow) { found = {overflow:true, reasons:measure.reasons.map(reason => `${reason} at step ${step}`)}; break; }
+  }
+  frame.querySelectorAll('.future-step, .past-step').forEach(element => element.classList.remove('future-step', 'past-step'));
+  delete frame.dataset.currentStep;
+  return found;
+}
 function fitCanonicalFrame(frame) {
   const flow = frame.querySelector('.slide-flow');
   if (!flow) return;
@@ -10347,13 +10455,14 @@ function fitCanonicalFrame(frame) {
   sizeMath(frame);
   fitTableColumns(frame);
   let mathFit = fitDisplayMath(frame);
-  let measure = semanticOverflow(frame);
+  const revealSteps = onlyRevealSteps(frame);
+  let measure = frameOverflow(frame, revealSteps);
   while (measure.overflow && fit > .72) {
     fit = Math.max(.72, fit - .02);
     frame.style.setProperty('--fit', fit.toFixed(2));
     fitTableColumns(frame);
     mathFit = fitDisplayMath(frame);
-    measure = semanticOverflow(frame);
+    measure = frameOverflow(frame, revealSteps);
   }
   frame.dataset.fit = fit.toFixed(2);
   frame.dataset.mathFit = mathFit.toFixed(2);
@@ -13030,18 +13139,19 @@ const DIRECTIVE_SUGGESTIONS = [
 ];
 const ARG_STEP = ['step=', 'shown from reveal step N (1-3: steps 1 to 3)'];
 const ARG_ALIGN = ['align=', 'left, center or right'];
-const TEXT_ARGS = [ARG_ALIGN, ['steps', 'reveal the list items one at a time'], ARG_STEP];
+const ARG_ONLY = ['only', 'takes no space outside its steps (Beamer\'s \\only)'];
+const TEXT_ARGS = [ARG_ALIGN, ['steps', 'reveal the list items one at a time'], ARG_STEP, ARG_ONLY];
 const DIRECTIVE_ARGS = {
-  title: [ARG_ALIGN, ARG_STEP], quote: [ARG_ALIGN, ARG_STEP],
+  title: [ARG_ALIGN, ARG_STEP, ARG_ONLY], quote: [ARG_ALIGN, ARG_STEP, ARG_ONLY],
   bigtext: TEXT_ARGS, text: TEXT_ARGS, smalltext: TEXT_ARGS, tinytext: TEXT_ARGS,
-  image: [['width=', 'narrower than its space, e.g. 70%'], ['fit=', 'cover fills and crops (default contain)'], ['focus=', 'the point cover keeps, e.g. 65% 40%'], ARG_STEP],
-  website: [['poster=', 'an image for print'], ARG_STEP],
-  columns: [['valign=', 'top or bottom (default center)'], ['widths=', 'proportions, e.g. 2,1 (default equal)'], ARG_STEP],
-  table: [['header=', 'header rows (default 1)'], ['headercol=', 'header columns (default 0)'], ['columnAlign=', 'one per column, e.g. l,r,r (default l)'], ['widths=', 'proportions; leave out to follow the text'], ARG_STEP],
-  references: [['size=', 'big, normal or tiny (default small)'], ['count=', 'entries on this slide'], ARG_STEP],
+  image: [['width=', 'narrower than its space, e.g. 70%'], ['fit=', 'cover fills and crops (default contain)'], ['focus=', 'the point cover keeps, e.g. 65% 40%'], ARG_STEP, ARG_ONLY],
+  website: [['poster=', 'an image for print'], ARG_STEP, ARG_ONLY],
+  columns: [['valign=', 'top or bottom (default center)'], ['widths=', 'proportions, e.g. 2,1 (default equal)'], ARG_STEP, ARG_ONLY],
+  table: [['header=', 'header rows (default 1)'], ['headercol=', 'header columns (default 0)'], ['columnAlign=', 'one per column, e.g. l,r,r (default l)'], ['widths=', 'proportions; leave out to follow the text'], ARG_STEP, ARG_ONLY],
+  references: [['size=', 'big, normal or tiny (default small)'], ['count=', 'entries on this slide'], ARG_STEP, ARG_ONLY],
   code: ['python', 'r', 'julia', 'stata', 'latex', 'bash'].map(lang => [lang, 'language']),
   background: [['full', 'not tinted, whole image shown']],
-  break: [ARG_STEP], rule: [ARG_STEP],
+  break: [ARG_STEP, ARG_ONLY], rule: [ARG_STEP, ARG_ONLY],
   button: [['right', 'float to the right'], ['left', 'float to the left'], ['size=', 'scale; 1 is the normal size']]
 };
 /* Values worth suggesting (a default is left out: it need not be written). */
@@ -13057,7 +13167,7 @@ function openContainers(lines) {
     if (isCommentLine(line)) continue;
     if (here === 'End') { stack.pop(); continue; }
     const directive = matchDirective(line);
-    if (directive && (directive.name === 'columns' || directive.name === 'code' || (directive.name === 'table' && !directive.value.trim()))) stack.push(directive.name);
+    if (directive && (directive.name === 'columns' || directive.name === 'code' || (directive.name === 'table' && !takeComments(directive.value).value.trim()))) stack.push(directive.name);
   }
   return stack;
 }
@@ -13069,7 +13179,7 @@ function suggestionContext(textarea, manual) {
   const lineStart = value.lastIndexOf('\n', caret - 1) + 1;
   const lineBreak = value.indexOf('\n', caret);
   const before = value.slice(lineStart, caret), after = value.slice(caret, lineBreak < 0 ? value.length : lineBreak);
-  if (isCommentLine(before)) return null;
+  if (commentColumns(before)[0] >= 0) return null;
   const range = (typed, pattern) => ({from: caret - typed.length, to: caret + (after.match(pattern) || [''])[0].length, typed});
   let match;
   if ((match = before.match(/\\cite[a-zA-Z]*\*?(?:\[[^\]]*\]){0,2}\{(?:[^}]*,)?\s*([^,}\s]*)$/))) return {kind: 'cite', ...range(match[1], /^[^,}\s]*/), closer: '}'};
@@ -13110,7 +13220,7 @@ function suggestionRank(label, typed, description = '') {
 }
 function slideTitleText(slide) {
   /* Buttons (often a Back link) are not part of the title; colour spans keep their text. */
-  const title = String(slide?.blocks?.find(block => block.type === 'title')?.content || '');
+  const title = hideComments(slide?.blocks?.find(block => block.type === 'title')?.content || '');
   return plainTextFromMarkup(title.replace(/\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)/gi, '').replace(/\[([^\]\n]*)\]\{[^{}\n]*\}/g, '$1')).replace(/\s+/g, ' ');
 }
 function suggestionItems(context) {
@@ -14191,7 +14301,8 @@ function highlightInline(text) {
 }
 function highlightSlideText(text) {
   let code = false, table = false, columns = false;
-  const lines = String(text ?? '').split('\n').map(line => {
+  const commentAt = commentColumns(text);
+  const lines = String(text ?? '').split('\n').map((line, index) => {
     if (code) {
       if (/^\s*End\s*$/.test(line)) { code = false; return hlSpan('block', line); }
       return hlSpan('code', line);
@@ -14200,19 +14311,23 @@ function highlightSlideText(text) {
     if (/^\s*End\s*$/.test(line)) { if (table) table = false; else columns = false; return hlSpan('block', line); }
     if (columns && /^\s*---\s*$/.test(line)) return hlSpan('block', line);
     if (/^\s*\[(?:End\s+)?Step\s+\d+\]\s*$/i.test(line)) return hlSpan('block', line);
-    const directive = line.match(/^(\s*)([A-Za-z]+)(\([^)\n]*\))?(\s*:)(.*)$/);
+    /* A comment at the end of the line (commentColumns) is greyed; the rest is read without it. */
+    const body = commentAt[index] >= 0 ? line.slice(0, commentAt[index]) : line;
+    const tail = body === line ? '' : hlSpan('comment', line.slice(body.length));
+    const directive = body.match(/^(\s*)([A-Za-z]+)(\([^)\n]*\))?(\s*:)(.*)$/);
     if (directive && HIGHLIGHT_DIRECTIVES.has(directive[2].toLowerCase())) {
       const [, indent, name, args = '', colon, rest] = directive;
       const kind = name.toLowerCase();
-      if (kind === 'code') code = true;
+      const head = escapeHtml(indent) + hlSpan('directive', name) + hlSpan('args', args) + hlSpan('directive', colon);
+      if (kind === 'code') { code = true; return head + hlSpan('code', line.slice(indent.length + name.length + args.length + colon.length)); }
       if (kind === 'table' && !rest.trim()) table = true;
       if (kind === 'columns') columns = true;
-      return escapeHtml(indent) + hlSpan('directive', name) + hlSpan('args', args) + hlSpan('directive', colon) + (kind === 'code' ? hlSpan('code', rest) : highlightInline(rest));
+      return head + highlightInline(rest) + tail;
     }
-    if (table) return line.split(/(?<!\\)\|/).map(highlightInline).join(hlSpan('punct', '|'));
-    const item = line.match(/^(\s*)([-*+]|\d{1,3}\.|•|\d{1,2}\)|\((?:[ivx]+|[a-z])\))(\s+)(\[step=[^\]\n]*\]\s*)?(.*)$/i);
-    if (item) return escapeHtml(item[1]) + hlSpan('list', item[2]) + escapeHtml(item[3]) + hlSpan('args', item[4] || '') + highlightInline(item[5]);
-    return highlightInline(line);
+    if (table) return body.split(/(?<!\\)\|/).map(highlightInline).join(hlSpan('punct', '|')) + tail;
+    const item = body.match(/^(\s*)([-*+]|\d{1,3}\.|•|\d{1,2}\)|\((?:[ivx]+|[a-z])\))(\s+)(\[step=[^\]\n]*\]\s*)?(.*)$/i);
+    if (item) return escapeHtml(item[1]) + hlSpan('list', item[2]) + escapeHtml(item[3]) + hlSpan('args', item[4] || '') + highlightInline(item[5]) + tail;
+    return highlightInline(body) + tail;
   });
   /* A trailing newline needs something after it to get a line box of its own, as in the text box. */
   return lines.join('\n') + (String(text ?? '').endsWith('\n') ? ' ' : '');
