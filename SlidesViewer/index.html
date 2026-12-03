@@ -654,8 +654,9 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 }
 
 .future-step, .past-step { visibility: hidden !important; }
-/* only (Beamer's \only): outside its steps the block takes no space either. */
-.future-step[data-only], .past-step[data-only] { display: none !important; }
+/* only (Beamer's \only): outside its steps the block takes no space either (applyReveal also moves it
+   out of the slide, into this store, so the themes' sibling rules skip it). */
+.future-step[data-only], .past-step[data-only], .only-store { display: none !important; }
 .slide-frame[data-overflow="true"]::after {
   content: "";
   position: absolute;
@@ -5769,7 +5770,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 7a6602e32cdb by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides a9129e73bfc5 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -10036,6 +10037,7 @@ function buildCanonicalFrame(deckSlide, doc = document) {
 }
 function applyReveal(frame, step) {
   const current = Math.max(0, Number(step) || 0);
+  restoreOnlyBlocks(frame);
   frame.querySelectorAll('[data-step], [data-until]').forEach(element => {
     element.classList.remove('future-step', 'past-step');
     const start = Math.max(0, Number(element.dataset.step) || 0);
@@ -10043,7 +10045,41 @@ function applyReveal(frame, step) {
     if (start > current) element.classList.add('future-step');
     else if (until < current) element.classList.add('past-step');
   });
+  storeHiddenOnlyBlocks(frame);
   frame.dataset.currentStep = String(current);
+}
+/* An only block outside its steps leaves the slide: applyReveal moves it into a hidden store at the
+   end of the frame and leaves a comment in its place. The themes' sibling rules (the block after the
+   title, the last block, :has(> .block-image), ...) then see only the blocks shown at this step, as
+   CSS ignores comments, so a figure that replaces another lands exactly where it was. The store is
+   inside the frame, so a cloned or imported frame (prints, the speaker view) keeps its blocks. */
+const ONLY_MARK = 'modernslides-only:';
+function storeHiddenOnlyBlocks(frame) {
+  const hidden = [...frame.querySelectorAll('[data-only].future-step, [data-only].past-step')]
+    .filter(element => !element.parentElement?.closest('[data-only].future-step, [data-only].past-step'));
+  if (!hidden.length) return;
+  const doc = frame.ownerDocument;
+  const store = doc.createElement('div');
+  store.className = 'only-store';
+  store.hidden = true;
+  hidden.forEach((element, index) => {
+    element.dataset.onlyKey = String(index);
+    element.replaceWith(doc.createComment(ONLY_MARK + index));
+    store.appendChild(element);
+  });
+  frame.appendChild(store);
+}
+function restoreOnlyBlocks(frame) {
+  const store = frame.querySelector(':scope > .only-store');
+  if (!store) return;
+  const walker = frame.ownerDocument.createTreeWalker(frame, 128 /* NodeFilter.SHOW_COMMENT */);
+  const marks = [];
+  while (walker.nextNode()) if (walker.currentNode.data.startsWith(ONLY_MARK)) marks.push(walker.currentNode);
+  marks.forEach(mark => {
+    const element = store.querySelector(`:scope > [data-only-key="${mark.data.slice(ONLY_MARK.length)}"]`);
+    if (element) { delete element.dataset.onlyKey; mark.replaceWith(element); } else mark.remove();
+  });
+  store.remove();
 }
 function mathFontFor(theme) { return THEME_MATH_FONTS[theme] || ''; }
 /* Inject MathJax once, in the math font of the first deck's theme ('' = MathJax's default). */
@@ -10443,6 +10479,7 @@ function frameOverflow(frame, revealSteps) {
     const measure = semanticOverflow(frame);
     if (measure.overflow) { found = {overflow:true, reasons:measure.reasons.map(reason => `${reason} at step ${step}`)}; break; }
   }
+  restoreOnlyBlocks(frame);
   frame.querySelectorAll('.future-step, .past-step').forEach(element => element.classList.remove('future-step', 'past-step'));
   delete frame.dataset.currentStep;
   return found;
@@ -10468,6 +10505,59 @@ function fitCanonicalFrame(frame) {
   frame.dataset.mathFit = mathFit.toFixed(2);
   frame.dataset.overflow = measure.overflow ? 'true' : 'false';
   frame.dataset.overflowReason = measure.reasons.join(', ');
+}
+/* Layout self-test for only: blocks that take each other's place must land in exactly the same place
+   at every step, in every theme. Builds a few such slides off screen and measures the shown block's
+   box at each step; a box that moves by more than half a pixel is a failure. For tools/snapshot.mjs
+   (ModernSlidesAPI.layoutSelfTest) and the console. The test deck replaces state.deck only while
+   its frames are built, synchronously, so nothing else (autosave, a render) can see it. */
+async function runOnlyLayoutSelfTest(themes = THEME_IDS.map(([id]) => id)) {
+  const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#ccc"/></svg>')}`;
+  const image = (step, until) => ({type:'image', src:picture, caption:'', width:'100%', fit:'contain', focus:'center', step, ...(until != null ? {until} : {}), only:true});
+  const text = content => ({type:'text', size:'normal', content, step:0});
+  const title = {type:'title', content:'Regions', step:0};
+  const cases = [
+    {name:'title and three images', blocks:[title, image(0, 0), image(1, 1), image(2)], steps:[0, 1, 2]},
+    {name:'a block after the images', blocks:[title, image(0, 0), image(1, 1), image(2), text('After')], steps:[0, 1, 2]},
+    {name:'images alone', blocks:[image(0, 0), image(1)], steps:[0, 1]},
+    {name:'images in a column', blocks:[title, {type:'columns', widths:[], valign:'center', step:0, columns:[{blocks:[image(0, 0), image(1)]}, {blocks:[text('Right')]}]}], steps:[0, 1]},
+    {name:'list items', blocks:[title, {type:'list', ordered:false, start:1, progressive:false, size:'normal', step:0,
+      items:[{content:'Always'}, {content:'Swapped in', step:1, until:1, only:true}, {content:'Swapped in', step:2, only:true}, {content:'After'}]}], steps:[1, 2]}
+  ];
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:-20000px;top:0;width:1600px;visibility:hidden;pointer-events:none;z-index:-999';
+  document.body.appendChild(probe);
+  const frames = [], saved = state.deck;
+  try {
+    for (const theme of themes) {
+      if (!THEME_IDS.some(([id]) => id === theme)) throw new Error(`layoutSelfTest: no theme ${theme}`);
+      state.deck = normalizeDeck({format:FORMAT, version:VERSION, meta:{...defaultMeta('Layout test'), theme},
+        slides:cases.map((test, index) => ({id:`only-layout-test-${index}`, blocks:test.blocks}))});
+      state.deck.slides.forEach((slide, index) => { const frame = buildCanonicalFrame(slide); probe.appendChild(frame); frames.push({theme, test:cases[index], frame}); });
+    }
+  } finally { state.deck = saved; }
+  try {
+    await waitForAssets(probe);
+    const failures = [];
+    for (const {theme, test, frame} of frames) {
+      fitCanonicalFrame(frame);
+      const boxes = test.steps.map(step => {
+        const clone = frame.cloneNode(true);
+        probe.appendChild(clone);
+        applyReveal(clone, step);
+        const origin = clone.getBoundingClientRect();
+        const box = [...clone.querySelectorAll('.slide-flow [data-only]:not(.future-step, .past-step)')].map(element => {
+          const rect = element.getBoundingClientRect();
+          return [rect.top - origin.top, rect.left - origin.left, rect.width, rect.height].map(value => Math.round(value * 10) / 10);
+        });
+        clone.remove();
+        return box;
+      });
+      const same = (a, b) => a.length === 1 && b.length === 1 && a[0].every((value, index) => Math.abs(value - b[0][index]) <= .5);
+      if (!boxes.every(box => same(box, boxes[0]))) failures.push(`${theme}, ${test.name}: ${boxes.map(box => JSON.stringify(box)).join(' → ')} (top, left, width, height at steps ${test.steps.join(', ')})`);
+    }
+    return {ok:!failures.length, themes:themes.length, slides:frames.length, failures};
+  } finally { probe.remove(); }
 }
 function canonicalFrame(id) { return [...$('render-bank').children].find(frame => frame.dataset.slideId === id) || null; }
 function cloneFrame(id, step = 0) {
@@ -11242,7 +11332,8 @@ window.ModernSlidesAPI = {
     return {problems, unknown: [...context.unknown]};
   },
   schema: DECK_SCHEMA,
-  selfTest: runRoundTripSelfTest
+  selfTest: runRoundTripSelfTest,
+  layoutSelfTest: themes => runOnlyLayoutSelfTest(themes)
 };
 
 /* ---------- Legacy Format 1 translator ---------- */
