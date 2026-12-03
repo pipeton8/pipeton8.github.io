@@ -5770,7 +5770,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides a9129e73bfc5 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides bfa03717da6c by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -13515,13 +13515,61 @@ function continueLineOnEnter(textarea) {
   const rest = value.slice(end, lineBreak < 0 ? value.length : lineBreak);
   const item = before.match(/^([ \t]*)([-*+•]|\d{1,3}[.)]|\((?:[ivx]+|[a-z])\))([ \t]+)(.*)$/i);
   if (item) {
-    if (!item[4].trim() && !rest.trim()) { replaceEditorText(textarea, '', lineStart, lineBreak < 0 ? value.length : lineBreak); return true; }
+    if (!item[4].trim() && !rest.trim()) {
+      /* An empty second-level item goes up a level first, as in a word processor. */
+      if (SUB_ITEM.test(before) && changeListLevel(textarea, true)) return true;
+      replaceEditorText(textarea, '', lineStart, lineBreak < 0 ? value.length : lineBreak);
+      return true;
+    }
     replaceEditorText(textarea, `\n${item[1]}${nextListMarker(item[2])}${item[3]}`, start, end);
     return true;
   }
   const indent = before.match(/^[ \t]*/)[0];
   if (!indent || !before.trim()) return false;
   replaceEditorText(textarea, `\n${indent}`, start, end);
+  return true;
+}
+/* Tab on a list item makes it a second-level item, and Shift+Tab (or Enter on an empty one) makes a
+   second-level item the next top-level one. The marker changes with the level, as the parser reads
+   an indented - as a top-level item: Tab writes "  • ", or the marker after a second-level item just
+   above (2) after 1)); Shift+Tab writes the marker after the top-level item above (- or 3. after 2.).
+   Only for a cursor or selection within one line, and only where there is an item above to belong
+   to; false leaves the key to indentEditorText. */
+const TOP_ITEM = /^([-*+]|\d{1,3}\.)[ \t]+/;
+const SUB_ITEM = /^([ \t]+)(•|\d{1,2}\)|\((?:[ivx]+|[a-z])\))[ \t]+/i;
+/* The marker of a top-level item, also one written after a command (Text: - first item). */
+const topItemMarker = line => (String(line).match(/^(?:[A-Za-z][A-Za-z0-9]*(?:\([^)\n]*\))?[ \t]*:[ \t]*)?([-*+]|\d{1,3}\.)[ \t]+/) || [])[1] || null;
+function changeListLevel(textarea, outdent) {
+  const value = textarea.value, start = textarea.selectionStart, end = textarea.selectionEnd;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const lineBreak = value.indexOf('\n', lineStart);
+  const lineEnd = lineBreak < 0 ? value.length : lineBreak;
+  if (end > lineEnd) return false;
+  const line = value.slice(lineStart, lineEnd);
+  if (isCommentLine(line)) return false;
+  /* The lines of this paragraph above the cursor's line, nearest first. */
+  const above = [];
+  for (const previous of value.slice(0, lineStart).split('\n').slice(0, -1).reverse()) { if (!previous.trim()) break; above.push(previous); }
+  const current = outdent ? line.match(SUB_ITEM) : line.match(TOP_ITEM);
+  if (!current) return false;
+  let prefix = null;
+  if (!outdent) {
+    if (!above.some(topItemMarker)) return false;
+    for (const previous of above) {
+      const sub = previous.match(SUB_ITEM);
+      if (sub) { prefix = `${sub[1]}${nextListMarker(sub[2])} `; break; }
+      if (topItemMarker(previous)) break;
+    }
+    prefix = prefix || '  • ';
+  } else {
+    const parent = above.map(topItemMarker).find(Boolean);
+    if (!parent) return false;
+    prefix = `${nextListMarker(parent)} `;
+  }
+  const old = current[0].length, shift = prefix.length - old;
+  replaceEditorText(textarea, prefix, lineStart, lineStart + old);
+  const place = position => position - lineStart < old ? lineStart + prefix.length : position + shift;
+  textarea.setSelectionRange(place(start), place(end));
   return true;
 }
 /* Option+Up/Down (Alt elsewhere) move the current or selected lines; with Shift they copy them above
@@ -13839,7 +13887,7 @@ function setupEvents() {
     }
     if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && editorPrefs.readPrefs().tabIndents) {
       event.preventDefault();
-      indentEditorText(event.currentTarget, event.shiftKey);
+      if (!changeListLevel(event.currentTarget, event.shiftKey)) indentEditorText(event.currentTarget, event.shiftKey);
       return;
     }
     expandSingleLetterShortcut(event);
