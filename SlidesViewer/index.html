@@ -629,6 +629,9 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   font-weight: 700;
 }
 .block-table tbody tr:nth-child(even) td { background: var(--table-row-alt); }
+/* While fitTableColumns measures a table: the browser's own table layout, with words kept whole. */
+.block-table.table-measuring { table-layout: auto; }
+.block-table.table-measuring th, .block-table.table-measuring td { overflow-wrap: normal; }
 /* A header cell spanning columns above another header row: a short rule under it (\cmidrule). Only
    the background image is set, so each theme keeps its header colour. */
 .slide-frame .block-table th.table-cmidrule {
@@ -5719,7 +5722,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 663c292314b6 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 75d082ffd8d6 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -6020,7 +6023,7 @@ Image: chart.png | Caption
 Text: Right column.
 End
 
-Table(widths=2,1,1; header=1; columnAlign=l,r,r):
+Table(header=1; columnAlign=l,r,r):
 Period | Fast | Slow
 $t=0$ | 20 hrs | 80 hrs
 $t=1$ | 10 hrs | **80 hrs**
@@ -8852,7 +8855,7 @@ function lintSlide(deckSlide) {
     if (block.type === 'table' && (block.rows.length > 9 || Math.max(0, ...block.rows.map(row => row.length)) > 6)) warnings.push('Large table may be difficult to read.');
     if (block.type === 'table') {
       const columns = Math.max(0, ...block.rows.map(row => row.length));
-      if (block.widths?.length && columns && block.widths.length !== columns) warnings.push(`Table widths gives ${block.widths.length} widths for ${columns} columns, so the columns are equally wide.`);
+      if (block.widths?.length && columns && block.widths.length !== columns) warnings.push(`Table widths gives ${block.widths.length} widths for ${columns} columns, so it was ignored and the columns follow their text.`);
       if (block.rows.some(row => isTableSpanCell(row[0]))) warnings.push('A table row starts with <, which has no cell to its left to join; it shows as <.');
     }
     if (block.type === 'text' && typeof block.size === 'number' && block.size < .5) warnings.push('Text scale below .5 is too small for most projection and print.');
@@ -9559,8 +9562,15 @@ function renderBlock(block, doc = document) {
       element.className = 'slide-block block-table';
       const maxCols = Math.max(0, ...block.rows.map(row => row.length));
       if (maxCols) {
+        /* Without widths of its own (one per column), a table starts with equal columns and
+           fitTableColumns gives them widths from their text once the frame is laid out. An image
+           or website in a cell has no width of its own (it fills its column), so such a table
+           keeps equal columns. */
         const colgroup = doc.createElement('colgroup');
-        const widths = block.widths?.length === maxCols ? block.widths : Array(maxCols).fill(1);
+        const custom = block.widths?.length === maxCols;
+        const media = block.rows.some(row => row.some(cell => Array.isArray(cell?.blocks) && cell.blocks.some(child => ['image', 'website'].includes(child.type))));
+        if (!custom && !media) element.dataset.autoWidths = '';
+        const widths = custom ? block.widths : Array(maxCols).fill(1);
         const total = widths.reduce((sum, value) => sum + value, 0) || 1;
         widths.forEach(value => {
           const col = doc.createElement('col');
@@ -9890,6 +9900,10 @@ function semanticOverflow(frame) {
     if (column.scrollHeight > column.clientHeight + tolerance) reasons.push(`column ${index + 1} vertical`);
     if (column.scrollWidth > column.clientWidth + tolerance) reasons.push(`column ${index + 1} horizontal`);
   });
+  /* A table whose longest words are wider than the slide (see fitTableColumns). */
+  frame.querySelectorAll('table.block-table').forEach((table, index) => {
+    if (table.dataset.tooNarrow === 'true') reasons.push(`table ${index + 1}: its words do not fit side by side`);
+  });
   frame.querySelectorAll('.block-code').forEach((code, index) => {
     if (code.scrollHeight > code.clientHeight + tolerance) reasons.push(`code ${index + 1} vertical`);
     if (code.scrollWidth > code.clientWidth + tolerance) reasons.push(`code ${index + 1} horizontal`);
@@ -9950,17 +9964,113 @@ function mathBaseSize(box) {
 function sizeMath(frame) {
   frame.querySelectorAll('mjx-container').forEach(box => { box.style.fontSize = `${mathBaseSize(box).toFixed(1)}%`; });
 }
+/* Column widths from the text, for tables without widths of their own (data-auto-widths), as a
+   LaTeX tabular sizes its l, c and r columns. Each column's natural width is its longest line
+   (max-content) and its least width its longest word (min-content), both measured with the
+   browser's own table layout. When the natural widths fit, every column gets its natural width and
+   the space left is shared equally. When they do not, the narrow columns keep their natural width
+   and the widest share what is left equally, wrapping, but none below its least width (a number
+   never breaks inside). When even the least widths do not fit, the table is marked too narrow, so
+   semanticOverflow reports it and the frame shrinks. The widths are percentages on the canonical
+   frame, measured again at each fit step, so every copy of the frame (stage, thumbnails, speaker
+   view, print) shows them. A column measures through a cell of its own (no span); a table with a
+   column that has none keeps equal columns. */
+function fitTableColumns(frame) {
+  frame.querySelectorAll('table.block-table[data-auto-widths]').forEach(table => {
+    const cols = [...table.querySelectorAll(':scope > colgroup > col')];
+    const probes = cols.map(() => null);
+    [...table.rows].forEach(row => {
+      let index = 0;
+      [...row.cells].forEach(cell => { if (cell.colSpan === 1 && index < probes.length && !probes[index]) probes[index] = cell; index += cell.colSpan; });
+    });
+    delete table.dataset.tooNarrow;
+    if (!cols.length || probes.some(cell => !cell)) return;
+    const available = table.getBoundingClientRect().width;
+    if (!available) return;
+    const saved = cols.map(col => col.style.width);
+    cols.forEach(col => { col.style.width = ''; });
+    table.classList.add('table-measuring');
+    /* A little over each measured width, so text that just fits is not wrapped by rounding. */
+    const measure = width => { table.style.width = width; return probes.map(cell => cell.getBoundingClientRect().width + .5); };
+    const natural = measure('max-content');
+    /* Each cell's own line (its text's width on one line) and each column's padding, for sharing
+       the space between wide columns below. */
+    const pads = probes.map(cell => { const style = getComputedStyle(cell); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + .5; });
+    const oneLine = cols.map(() => []);
+    [...table.rows].forEach(row => {
+      let index = 0;
+      [...row.cells].forEach(cell => {
+        if (cell.colSpan === 1 && index < oneLine.length) {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          oneLine[index].push(range.getBoundingClientRect().width);
+        }
+        index += cell.colSpan;
+      });
+    });
+    const least = measure('min-content').map((value, index) => Math.min(value, natural[index]));
+    table.style.width = '';
+    table.classList.remove('table-measuring');
+    const sum = values => values.reduce((total, value) => total + value, 0);
+    let widths;
+    if (sum(natural) <= available) {
+      const extra = (available - sum(natural)) / natural.length;
+      widths = natural.map(value => value + extra);
+    } else if (sum(least) >= available) {
+      widths = least;
+      table.dataset.tooNarrow = 'true';
+    } else {
+      /* The cap the wide columns share: the largest one for which everything fits. */
+      const width = cap => natural.map((value, index) => Math.max(least[index], Math.min(value, cap)));
+      let low = 0, high = Math.max(...natural);
+      for (let step = 0; step < 40; step++) { const cap = (low + high) / 2; if (sum(width(cap)) > available) high = cap; else low = cap; }
+      widths = width(low);
+      /* Two or three wide columns share their room so that the fewest lines wrap, counting each
+         cell's lines as its one-line width over the column's (a column's longest cell may wrap
+         anyway, so its room can go to a column it would leave whole). Each column tries the widths
+         at which one of its cells needs one, two or three lines; the room left goes equally. */
+      const wide = widths.map((value, index) => value < natural[index] - .01 ? index : -1).filter(index => index >= 0);
+      if (wide.length >= 2 && wide.length <= 3) {
+        const room = available - sum(widths.filter((value, index) => !wide.includes(index)));
+        const wrapped = (index, value) => oneLine[index].reduce((total, line) => total + Math.max(0, Math.ceil(line / Math.max(1, value - pads[index]) - 1e-6) - 1), 0);
+        const tries = wide.map(index => [...new Set([least[index], ...oneLine[index].flatMap(line => [1, 2, 3].map(count => line / count + pads[index]))])]
+          .filter(value => value >= least[index] && value <= natural[index]).sort((a, b) => a - b));
+        let best = null;
+        const search = (position, chosen, used, cost) => {
+          if (best && cost > best.cost) return;
+          if (position === wide.length) {
+            if (!best || cost < best.cost || (cost === best.cost && used < best.used)) best = {chosen:[...chosen], used, cost};
+            return;
+          }
+          for (const value of tries[position]) {
+            if (used + value > room) break;
+            chosen.push(value);
+            search(position + 1, chosen, used + value, cost + wrapped(wide[position], value));
+            chosen.pop();
+          }
+        };
+        search(0, [], 0, 0);
+        if (best) wide.forEach((index, position) => { widths[index] = best.chosen[position] + (room - best.used) / wide.length; });
+      }
+    }
+    const total = sum(widths);
+    if (!(total > 0)) { cols.forEach((col, index) => { col.style.width = saved[index]; }); return; }
+    cols.forEach((col, index) => { col.style.width = `${(widths[index] / total * 100).toFixed(3)}%`; });
+  });
+}
 function fitCanonicalFrame(frame) {
   const flow = frame.querySelector('.slide-flow');
   if (!flow) return;
   let fit = 1;
   frame.style.setProperty('--fit', '1');
   sizeMath(frame);
+  fitTableColumns(frame);
   let mathFit = fitDisplayMath(frame);
   let measure = semanticOverflow(frame);
   while (measure.overflow && fit > .72) {
     fit = Math.max(.72, fit - .02);
     frame.style.setProperty('--fit', fit.toFixed(2));
+    fitTableColumns(frame);
     mathFit = fitDisplayMath(frame);
     measure = semanticOverflow(frame);
   }
