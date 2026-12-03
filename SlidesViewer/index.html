@@ -5722,7 +5722,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 75d082ffd8d6 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 54d081b76907 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -9968,20 +9968,108 @@ function sizeMath(frame) {
    LaTeX tabular sizes its l, c and r columns. Each column's natural width is its longest line
    (max-content) and its least width its longest word (min-content), both measured with the
    browser's own table layout. When the natural widths fit, every column gets its natural width and
-   the space left is shared equally. When they do not, the narrow columns keep their natural width
-   and the widest share what is left equally, wrapping, but none below its least width (a number
-   never breaks inside). When even the least widths do not fit, the table is marked too narrow, so
-   semanticOverflow reports it and the frame shrinks. The widths are percentages on the canonical
-   frame, measured again at each fit step, so every copy of the frame (stage, thumbnails, speaker
-   view, print) shows them. A column measures through a cell of its own (no span); a table with a
-   column that has none keeps equal columns. */
+   the space left is shared equally. When they do not, the columns take the widths that make the
+   table shortest: the fewest lines over its rows, a row being as tall as its tallest cell (so once
+   a header row wraps, its other cells wrap at no cost), then the fewest wrapped lines; the space
+   left is shared equally, and no column goes below its least width (a number never breaks inside).
+   When even the least widths do not fit, the table is marked too narrow, so semanticOverflow
+   reports it and the frame shrinks. The widths are percentages on the canonical frame, measured
+   again at each fit step, so every copy of the frame (stage, thumbnails, speaker view, print) shows
+   them. A column measures through a cell of its own (no span); a table with a column that has none
+   keeps equal columns. */
+/* A table cell's lines as laid out at the table's natural width (a <br> or a new paragraph starts
+   another), each with its indent from the cell's text edge and its unbreakable pieces (words, and
+   inline boxes such as math) as [left, right], so wrappedLineCount can wrap it at any width as the
+   browser does at spaces. The browser may also break after a dash or a slash, which only saves
+   lines, so the count is never too low. */
+function tableCellLines(cell) {
+  const style = getComputedStyle(cell);
+  const edge = cell.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+  const lines = [];
+  let line = null, space = true;
+  const add = (rect, node) => {
+    if (!(rect.width > 0)) return;
+    const last = line?.pieces.at(-1);
+    if (line && rect.left >= last[1] - 1 && rect.top < line.bottom - 1) {
+      if (space) line.pieces.push([rect.left, rect.right]); else last[1] = rect.right;
+    } else {
+      let block = node.parentElement, indent = 0;
+      while (block && block !== cell && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement;
+      if (block && block !== cell) {
+        const own = getComputedStyle(block);
+        indent = Math.max(0, block.getBoundingClientRect().left + parseFloat(own.borderLeftWidth) + parseFloat(own.paddingLeft) - edge);
+      }
+      line = {indent, pieces: [[rect.left, rect.right]], bottom: rect.bottom};
+      lines.push(line);
+    }
+    line.bottom = Math.max(line.bottom, rect.bottom);
+    space = false;
+  };
+  const walk = parent => {
+    for (const node of parent.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const words = /\S+/g;
+        let match, end = 0;
+        while ((match = words.exec(node.data))) {
+          if (match.index > end) space = true;
+          const range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, words.lastIndex);
+          add(range.getBoundingClientRect(), node);
+          end = words.lastIndex;
+        }
+        if (end < node.data.length) space = true;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const display = getComputedStyle(node).display;
+        if (display === 'none') continue;
+        if (node.tagName === 'BR') space = true;
+        else if (display.startsWith('inline-') || node.matches('mjx-container, img, svg, video, canvas, iframe, button, input')) add(node.getBoundingClientRect(), node);
+        else {
+          const inline = display.startsWith('inline') || display === 'contents';
+          if (!inline) space = true;
+          walk(node);
+          if (!inline) space = true;
+        }
+      }
+    }
+  };
+  walk(cell);
+  return lines;
+}
+/* How many lines a cell's lines (tableCellLines) take in a text width, wrapping at spaces. A tenth
+   of a pixel absorbs the browser's rounding (a line measured at its column's natural width may come
+   out a hundredth wider); the widths fitTableColumns sets keep half a pixel more than they count. A
+   piece wider than the line (the browser breaks "0.65–0.67" after its dash) counts as the lines its
+   width fills, an estimate; fitTableColumns keeps its own choices wide enough for every piece. */
+function wrappedLineCount(lines, width) {
+  let total = 0;
+  for (const {indent, pieces} of lines) {
+    const room = Math.max(1, width - indent + .1);
+    let count = 1, start = pieces[0][0];
+    pieces.forEach(([left, right], index) => {
+      if (index && right - start > room) { count++; start = left; }
+      const more = Math.ceil((right - left) / room - 1e-9) - 1;
+      if (more > 0) { count += more; start = left + more * room; }
+    });
+    total += count;
+  }
+  return total;
+}
 function fitTableColumns(frame) {
   frame.querySelectorAll('table.block-table[data-auto-widths]').forEach(table => {
     const cols = [...table.querySelectorAll(':scope > colgroup > col')];
     const probes = cols.map(() => null);
-    [...table.rows].forEach(row => {
+    /* Every cell, with its row, first column and the columns it spans. */
+    const cells = [];
+    [...table.rows].forEach((row, rowIndex) => {
       let index = 0;
-      [...row.cells].forEach(cell => { if (cell.colSpan === 1 && index < probes.length && !probes[index]) probes[index] = cell; index += cell.colSpan; });
+      [...row.cells].forEach(cell => {
+        if (index < probes.length) {
+          cells.push({cell, row: rowIndex, col: index, span: Math.min(cell.colSpan, probes.length - index)});
+          if (cell.colSpan === 1 && !probes[index]) probes[index] = cell;
+        }
+        index += cell.colSpan;
+      });
     });
     delete table.dataset.tooNarrow;
     if (!cols.length || probes.some(cell => !cell)) return;
@@ -9993,20 +10081,11 @@ function fitTableColumns(frame) {
     /* A little over each measured width, so text that just fits is not wrapped by rounding. */
     const measure = width => { table.style.width = width; return probes.map(cell => cell.getBoundingClientRect().width + .5); };
     const natural = measure('max-content');
-    /* Each cell's own line (its text's width on one line) and each column's padding, for sharing
-       the space between wide columns below. */
-    const pads = probes.map(cell => { const style = getComputedStyle(cell); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + .5; });
-    const oneLine = cols.map(() => []);
-    [...table.rows].forEach(row => {
-      let index = 0;
-      [...row.cells].forEach(cell => {
-        if (cell.colSpan === 1 && index < oneLine.length) {
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          oneLine[index].push(range.getBoundingClientRect().width);
-        }
-        index += cell.colSpan;
-      });
+    /* Each cell's lines at that width and the width its padding takes (with the same half pixel),
+       for counting its lines at other widths below. */
+    const texts = cells.map(({cell}) => {
+      const style = getComputedStyle(cell);
+      return {lines: tableCellLines(cell), pad: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + .5};
     });
     const least = measure('min-content').map((value, index) => Math.min(value, natural[index]));
     table.style.width = '';
@@ -10025,33 +10104,83 @@ function fitTableColumns(frame) {
       let low = 0, high = Math.max(...natural);
       for (let step = 0; step < 40; step++) { const cap = (low + high) / 2; if (sum(width(cap)) > available) high = cap; else low = cap; }
       widths = width(low);
-      /* Two or three wide columns share their room so that the fewest lines wrap, counting each
-         cell's lines as its one-line width over the column's (a column's longest cell may wrap
-         anyway, so its room can go to a column it would leave whole). Each column tries the widths
-         at which one of its cells needs one, two or three lines; the room left goes equally. */
-      const wide = widths.map((value, index) => value < natural[index] - .01 ? index : -1).filter(index => index >= 0);
-      if (wide.length >= 2 && wide.length <= 3) {
-        const room = available - sum(widths.filter((value, index) => !wide.includes(index)));
-        const wrapped = (index, value) => oneLine[index].reduce((total, line) => total + Math.max(0, Math.ceil(line / Math.max(1, value - pads[index]) - 1e-6) - 1), 0);
-        const tries = wide.map(index => [...new Set([least[index], ...oneLine[index].flatMap(line => [1, 2, 3].map(count => line / count + pads[index]))])]
-          .filter(value => value >= least[index] && value <= natural[index]).sort((a, b) => a - b));
-        let best = null;
-        const search = (position, chosen, used, cost) => {
-          if (best && cost > best.cost) return;
-          if (position === wide.length) {
-            if (!best || cost < best.cost || (cost === best.cost && used < best.used)) best = {chosen:[...chosen], used, cost};
-            return;
+      /* That equal cap is the starting point; the search below looks for a shorter table. Each
+         column tries the widths at which one of its cells fits in its fewest lines or up to three
+         more (keeping, of widths that give the same lines, the narrowest), between its natural width
+         and its widest piece (a word or an inline box), so wrappedLineCount's count is never too low
+         for what it chooses. A table costs its lines over its rows, then its wrapped lines, then its
+         width. Columns go widest range first; a branch stops when its rows, counting the columns
+         still to come at their natural widths, cannot beat the best so far, and the search stops
+         after 20000 steps with the best it found. */
+      const lineCount = (index, value) => wrappedLineCount(texts[index].lines, value - texts[index].pad);
+      const cost = values => {
+        const rowLines = [...table.rows].map(() => 1);
+        let wrapped = 0;
+        cells.forEach(({row, col, span}, index) => {
+          const lines = lineCount(index, sum(values.slice(col, col + span)));
+          rowLines[row] = Math.max(rowLines[row], lines);
+          wrapped += lines - texts[index].lines.length;
+        });
+        return [sum(rowLines), wrapped, sum(values)];
+      };
+      const worse = (a, b) => (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) >= 0;
+      const own = cols.map(() => []);
+      cells.forEach(({col, span}, index) => { if (span === 1) own[col].push(index); });
+      const floor = own.map((list, column) => Math.min(natural[column], Math.max(least[column], ...list.flatMap(index =>
+        texts[index].lines.flatMap(({indent, pieces}) => pieces.map(([left, right]) => right - left + indent + texts[index].pad))))));
+      const options = cols.map((col, column) => {
+        const values = new Set([floor[column], natural[column]]);
+        own[column].forEach(index => {
+          const {lines, pad} = texts[index];
+          const spans = [...new Set(lines.flatMap(({indent, pieces}) => pieces.flatMap(([left], start) => pieces.slice(start).map(([, right]) => right - left + indent))))].sort((a, b) => a - b);
+          for (let count = lines.length; spans.length && count <= lines.length + 3; count++) {
+            let low = 0, high = spans.length - 1;
+            while (low < high) { const middle = (low + high) >> 1; if (wrappedLineCount(lines, spans[middle]) <= count) high = middle; else low = middle + 1; }
+            values.add(spans[low] + pad);
           }
-          for (const value of tries[position]) {
-            if (used + value > room) break;
-            chosen.push(value);
-            search(position + 1, chosen, used + value, cost + wrapped(wide[position], value));
-            chosen.pop();
-          }
-        };
-        search(0, [], 0, 0);
-        if (best) wide.forEach((index, position) => { widths[index] = best.chosen[position] + (room - best.used) / wide.length; });
-      }
+        });
+        const list = [];
+        [...values].filter(value => value >= floor[column] && value <= natural[column]).sort((a, b) => a - b).forEach(value => {
+          const rowLines = own[column].map(index => lineCount(index, value));
+          const previous = list.at(-1);
+          if (!previous || rowLines.some((lines, position) => lines !== previous.rowLines[position])) list.push({width: value, rowLines});
+        });
+        return list.reverse();
+      });
+      const order = cols.map((col, index) => index).sort((a, b) => (natural[b] - floor[b]) - (natural[a] - floor[a]));
+      const rowCount = table.rows.length;
+      const after = [new Array(rowCount).fill(1)], floorAfter = [0];
+      order.slice().reverse().forEach(column => {
+        const rows = after[0].slice();
+        own[column].forEach((index, position) => { rows[cells[index].row] = Math.max(rows[cells[index].row], options[column][0].rowLines[position]); });
+        after.unshift(rows);
+        floorAfter.unshift(floorAfter[0] + floor[column]);
+      });
+      let best = {widths: widths.slice(), cost: cost(widths)}, steps = 0;
+      const chosen = widths.slice();
+      const search = (position, rowLines, used, wrapped) => {
+        if (++steps > 20000) return;
+        let bound = 0;
+        for (let row = 0; row < rowCount; row++) bound += Math.max(rowLines[row], after[position][row]);
+        if (worse([bound, wrapped, used + floorAfter[position]], best.cost)) return;
+        if (position === order.length) {
+          const full = cost(chosen);
+          if (!worse(full, best.cost)) best = {widths: chosen.slice(), cost: full};
+          return;
+        }
+        const column = order[position];
+        for (const option of options[column]) {
+          if (used + option.width + floorAfter[position + 1] > available) continue;
+          chosen[column] = option.width;
+          const next = rowLines.slice();
+          let more = wrapped;
+          own[column].forEach((index, at) => { next[cells[index].row] = Math.max(next[cells[index].row], option.rowLines[at]); more += option.rowLines[at] - texts[index].lines.length; });
+          search(position + 1, next, used + option.width, more);
+        }
+      };
+      search(0, new Array(rowCount).fill(1), 0, 0);
+      const spare = (available - sum(best.widths)) / best.widths.length;
+      widths = best.widths.map(value => value + spare);
     }
     const total = sum(widths);
     if (!(total > 0)) { cols.forEach((col, index) => { col.style.width = saved[index]; }); return; }
