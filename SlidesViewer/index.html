@@ -63,6 +63,7 @@ window.MathJax = {
   --ui-primary: #1f6f3e;     /* the Present button */
   --ui-on-primary: #fff;
   --ui-danger: #a52a2a;
+  --ui-warning: #9a5b00;     /* a slide shrunk to fit */
   --ui-success: #137333;
   --ui-working: #735c00;
   --ui-error-bg: #fff3f3;
@@ -110,6 +111,7 @@ window.MathJax = {
   --ui-primary: #2f855a;
   --ui-on-primary: #fff;
   --ui-danger: #ff8a80;
+  --ui-warning: #f0b54a;
   --ui-success: #6fcf86;
   --ui-working: #e3b341;
   --ui-error-bg: #3a1f1f;
@@ -5144,6 +5146,7 @@ html[data-rail="hidden"] #thumb-rail { display: none; }
   text-align: center;
   pointer-events: none;
 }
+.thumb-number.shrunk { background: #fde68a; border-color: #b45309; color: #78350f; }
 .thumb-controls {
   position: absolute;
   z-index: 21;
@@ -5257,7 +5260,7 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 /* Syntax colours: the text box is transparent over #body-highlight, a copy of its text with colours
    (highlightSlideText). Both must lay text out identically, so they share every metric here. */
 #body-editor-wrap { position: relative; min-width: 0; min-height: 0; background: var(--ui-editor); }
-#body-editor, #body-highlight, #body-caret-mirror {
+#body-editor, #body-highlight, #body-problems, #body-caret-mirror {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -5276,6 +5279,9 @@ html[data-notes="hidden"] #notes-pane { display: none; }
   scrollbar-gutter: stable;
 }
 #body-highlight { overflow: hidden; color: var(--ui-text); pointer-events: none; }
+/* What the editor's warnings are about, underlined: a copy of the text with transparent letters (scheduleProblemMarks). */
+#body-problems { overflow: hidden; color: transparent; pointer-events: none; }
+#body-problems .problem { text-decoration: underline wavy var(--ui-danger); text-decoration-thickness: 1px; text-decoration-skip-ink: none; text-underline-offset: .25em; }
 /* A copy of the text up to the cursor, laid out like the box, to place the suggestions (placeSuggestions). */
 #body-caret-mirror { overflow: hidden; visibility: hidden; pointer-events: none; }
 #suggestions {
@@ -5544,7 +5550,10 @@ html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-pr
   font-size: .77rem;
 }
 #warning-status { color: var(--ui-danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#warning-status:not(:empty) { cursor: pointer; }
 #render-status { color: var(--ui-muted); white-space: nowrap; }
+#render-status.shrunk { color: var(--ui-warning); font-weight: 600; }
+#render-status.overflow { color: var(--ui-danger); font-weight: 600; }
 #pwa-status { color: var(--ui-muted); white-space: nowrap; }
 #pwa-status[data-state="ready"],
 #pwa-status[data-state="offline"] { color: var(--ui-success); }
@@ -5758,7 +5767,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides f8214044d59b by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides c9f7c32f3749 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5862,6 +5871,7 @@ window.ModernSlidesEditor = (() => {
         <div id="edit-split">
         <div id="body-editor-wrap">
           <pre id="body-highlight" aria-hidden="true"></pre>
+          <pre id="body-problems" aria-hidden="true"></pre>
           <textarea id="body-editor" spellcheck="true" aria-label="Slide body syntax" aria-autocomplete="list" aria-controls="suggestions" placeholder="Title: New slide&#10;&#10;Text: Write here."></textarea>
           <pre id="body-caret-mirror" aria-hidden="true"></pre>
           <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
@@ -6751,6 +6761,7 @@ const state = {
   editMode: false,
   editorLoading: false,
   editorWarnings: [],
+  editorProblems: [],
   parseWarnings: [],
   undoStack: [],
   redoStack: [],
@@ -6979,9 +6990,16 @@ async function registerOfflineSupport() {
   }
 }
 function showWarnings(warnings = []) {
-  state.editorWarnings = warnings;
-  $('warning-status').textContent = warnings.slice(0, 3).join(' • ');
-  $('warning-status').title = warnings.join('\n');
+  const problems = [];
+  warnings.forEach(warning => {
+    const problem = typeof warning === 'string' ? {text:warning} : warning;
+    if (!problems.some(item => item.text === problem.text)) problems.push(problem);
+  });
+  state.editorProblems = problems;
+  state.editorWarnings = problems.map(problem => problem.text);
+  $('warning-status').textContent = state.editorWarnings.slice(0, 3).join(' • ');
+  $('warning-status').title = state.editorWarnings.length ? `${state.editorWarnings.join('\n')}\n\nClick to select the first underlined text.` : '';
+  scheduleProblemMarks();
 }
 function markDirty() { state.dirty = true; setStatus('Editing…', 'working'); }
 
@@ -7103,6 +7121,39 @@ function parseArgString(raw = '') {
     }
   });
   return {args, positional, raw: source};
+}
+/* The named options each directive reads, besides step, align and steps (lowercase, as parseArgString
+   keeps them). Any other name is most likely a typo, which would otherwise be dropped in silence. */
+const DIRECTIVE_OPTIONS = {columns:['widths', 'valign'], table:['widths', 'header', 'headercol', 'columnalign', 'cellalign'],
+                           references:['count', 'size'], image:['width', 'fit', 'focus'], website:['poster']};
+const OPTION_VALUES = {valign:['top', 'center', 'bottom'], fit:['contain', 'cover'], align:['left', 'center', 'right', 'l', 'c', 'r']};
+function editDistance(a, b) {
+  let row = Array.from({length: b.length + 1}, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+function optionWarnings(name, parsedArgs, lineNumber) {
+  const known = ['step', 'align', 'steps', ...(DIRECTIVE_OPTIONS[name] || [])];
+  const label = name === 'bigtext' ? 'BigText' : name === 'smalltext' ? 'SmallText' : name === 'tinytext' ? 'TinyText' : name[0].toUpperCase() + name.slice(1);
+  const warnings = [];
+  Object.entries(parsedArgs.args).forEach(([key, value]) => {
+    if (value.includes('=')) warnings.push(`Line ${lineNumber}: ${key}=${value} reads as one option; separate options with ; not a comma.`);
+    if (!known.includes(key)) {
+      const near = known.filter(option => editDistance(option, key) <= 2).sort((a, b) => editDistance(a, key) - editDistance(b, key))[0];
+      warnings.push(`Line ${lineNumber}: ${label} has no option ${key}${near ? ` (did you mean ${near}?)` : ''}; it was ignored.`);
+    } else if (value.includes('=')) {
+      return;
+    } else if (OPTION_VALUES[key] && !OPTION_VALUES[key].includes(value.toLowerCase()) && !(key === 'align' && name === 'table' && value.includes(','))) {
+      warnings.push(`Line ${lineNumber}: ${key}=${value} is not one of ${OPTION_VALUES[key].filter(option => option.length > 1).join(', ')}; it was ignored.`);
+    } else if (key === 'step' && !/^\d+(?:\s*-\s*\d+)?$/.test(value)) {
+      warnings.push(`Line ${lineNumber}: step=${value} is not a step number such as 2 or 1-3; it was ignored.`);
+    }
+  });
+  return warnings;
 }
 function parseStepValue(value, fallback = 0) {
   if (value == null || value === '') return {step: fallback};
@@ -7448,7 +7499,8 @@ function parseSequence(ctx, stopTokens = new Set(), depth = 0, expectedStepEnd =
 
     ctx.index++;
     const parsedArgs = parseArgString(directive.argsRaw);
-    const progressive = parsedArgs.positional.some(value => value.toLowerCase() === 'steps') || parsedArgs.args.steps != null;
+    ctx.warnings.push(...optionWarnings(directive.name, parsedArgs, lineNumber));
+    const progressive =parsedArgs.positional.some(value => value.toLowerCase() === 'steps') || parsedArgs.args.steps != null;
     const valuePositionals = parsedArgs.positional.filter(value => value.toLowerCase() !== 'steps');
     const props = {...commonBlockProps(parsedArgs, ctx.step), progressive};
     if (progressive && parsedArgs.args.steps && /^\d+$/.test(parsedArgs.args.steps)) props.progressiveStart = Math.max(1, Number(parsedArgs.args.steps));
@@ -8924,7 +8976,7 @@ function lintSlide(deckSlide) {
     if (block.type === 'list') lists.push(block);
     if (block.type === 'columns') block.columns.forEach(column => walk(column.blocks));
     if (block.type === 'columns' && block.columns.length > 3) warnings.push('More than three columns will usually be crowded.');
-    if (block.type === 'table' && block.file?.error) warnings.push(`Table file ${block.src} could not be loaded (${block.file.error}).`);
+    if (block.type === 'table' && block.file?.error) warnings.push({text:`Table file ${block.src} could not be loaded (${block.file.error}).`, find:block.src});
     if (block.type === 'table' && (block.rows.length > 9 || Math.max(0, ...block.rows.map(row => row.length)) > 6)) warnings.push('Large table may be difficult to read.');
     if (block.type === 'table') {
       const columns = Math.max(0, ...block.rows.map(row => row.length));
@@ -8935,8 +8987,33 @@ function lintSlide(deckSlide) {
   });
   walk(slide.blocks);
   lists.forEach(list => { if (list.items.length > 7 && !list.references) warnings.push('Long list: consider splitting it across slides.'); });
-  warnings.push(...citationWarnings(deckSlide));
-  return [...new Set(warnings)];
+  warnings.push(...citationWarnings(deckSlide), ...slideLinkWarnings(deckSlide), ...missingImageWarnings(deckSlide));
+  return warnings;
+}
+/* A warning may be {text, find}: find (a string or a global RegExp, or a list of them) is what the
+   editor underlines in the slide text (see problemRanges); "Line N:" warnings underline that line. */
+function slideLinkWarnings(deckSlide) {
+  const ids = new Set((state.deck?.slides || []).map(slide => slide.id));
+  const broken = new Set();
+  slideTexts(deckSlide, text => {
+    for (const match of withoutCommentLines(String(text ?? '')).matchAll(/\]\(#([^)\s]+)\)/g)) if (!ids.has(match[1])) broken.add(match[1]);
+  });
+  return [...broken].map(id => ({text:`No slide has the ID ${id}, so the link to #${id} goes nowhere.`, find:`(#${id})`}));
+}
+/* Images of the slide that did not load when it was last drawn (the editor checks again after each render). */
+function missingImageWarnings(deckSlide) {
+  const frame = canonicalFrame(deckSlide.id);
+  if (!frame) return [];
+  const failed = new Set([...frame.querySelectorAll('img')].filter(img => img.complete && !img.naturalWidth && img.getAttribute('src')).map(img => img.src));
+  if (!failed.size) return [];
+  const sources = new Set();
+  const walk = blocks => (blocks || []).forEach(block => {
+    if (block?.type === 'image' && block.src) sources.add(block.src);
+    if (block?.type === 'columns') block.columns.forEach(column => walk(column.blocks));
+    if (block?.type === 'table') (block.rows || []).forEach(row => (row || []).forEach(cell => { if (cell && typeof cell === 'object') walk(cell.blocks); }));
+  });
+  walk(deckSlide.blocks);
+  return [...sources].filter(src => failed.has(resolveSource(src))).map(src => ({text:`Image ${src} could not be loaded: check the path.`, find:src}));
 }
 
 /* ---------- Comments are never shown ----------
@@ -9387,7 +9464,9 @@ function citationWarnings(deckSlide) {
   bib.problems.filter(problem => problem.error).forEach(problem => warnings.push(`Bibliography ${problem.source} could not be loaded (${problem.error}).`));
   if (bib.loaded) {
     const unknown = [...new Set(keys.filter(key => key !== '*' && !context.model.find(key)))];
-    if (unknown.length) warnings.push(`Not in the bibliography: ${unknown.join(', ')}.`);
+    /* The keys are underlined where a citation names them: after {, a comma or cite:. */
+    if (unknown.length) warnings.push({text:`Not in the bibliography: ${unknown.join(', ')}.`,
+                                       find:unknown.map(key => new RegExp(`(?<=(?:[{,]|cite:)\\s*)${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s*[},)])`, 'g'))});
     if (bib.warnings.length && blocks.length) warnings.push(`Bibliography: ${bib.warnings[0]}${bib.warnings.length > 1 ? ` (and ${bib.warnings.length - 1} more)` : ''}.`);
   }
   if (keys.length && !context.placed.length) warnings.push('No slide shown has a References: block, so citations link nowhere.');
@@ -10349,8 +10428,13 @@ function updateRenderDiagnostics() {
   const fit = Number(frame.dataset.fit || 1);
   const mathFit = Number(frame.dataset.mathFit || 1);
   const math = mathFit < .999 ? ` · equation ${Math.round(mathFit * 100)}%` : '';
+  const status = $('render-status');
+  status.classList.toggle('overflow', frame.dataset.overflow === 'true');
+  status.classList.toggle('shrunk', frame.dataset.overflow !== 'true' && fit < .999);
+  status.title = fit < .999 ? 'The text was made smaller so the slide fits. Cut words or split the slide to bring it back to 100%.' : '';
   if (frame.dataset.overflow === 'true') setRenderStatus(`OVERFLOW · fit ${Math.round(fit * 100)}%${math} · ${frame.dataset.overflowReason || 'content clipped'}`);
-  else if (fit < .999 || math) setRenderStatus(`fit ${Math.round(fit * 100)}%${math}`);
+  else if (fit < .999) setRenderStatus(`Shrunk to ${Math.round(fit * 100)}% to fit${math}`);
+  else if (math) setRenderStatus(math.slice(3));
   else setRenderStatus('');
 }
 async function renderLoop() {
@@ -10371,6 +10455,8 @@ async function renderLoop() {
       syncSpeaker({preserveLive:false});
       updateToolbarState();
       updateRenderDiagnostics();
+      /* Missing images are known only once the slide is drawn. */
+      if (state.editMode) relintEditor();
     }
   })().catch(error => {
     console.error(error);
@@ -10462,6 +10548,9 @@ function buildThumbnailElement(slide, index) {
   if (frame) { if (canonical?.dataset.overflow === 'true') frame.style.setProperty('--show-overflow','block'); canvas.appendChild(frame); }
   const number = document.createElement('span');
   number.className = 'thumb-number'; number.textContent = String(index + 1); canvas.appendChild(number);
+  /* A slide the app shrank to fit shows by how much; one that still overflows is outlined (has-overflow). */
+  const fit = Number(canonical?.dataset.fit || 1);
+  if (fit < .999 && canonical?.dataset.overflow !== 'true') { number.textContent += ` · ${Math.round(fit * 100)}%`; number.classList.add('shrunk'); wrapper.title = `Shrunk to ${Math.round(fit * 100)}% to fit`; }
   const controls = document.createElement('span'); controls.className = 'thumb-controls';
   const add = document.createElement('button'); add.type='button'; add.title='Add slide after'; add.setAttribute('aria-label','Add slide after'); add.dataset.action='add'; add.innerHTML='<i class="fa-solid fa-plus"></i>';
   const del = document.createElement('button'); del.type='button'; del.title='Delete slide'; del.setAttribute('aria-label','Delete slide'); del.dataset.action='delete'; del.disabled=state.deck.slides.length<=1; del.innerHTML='<i class="fa-solid fa-minus"></i>';
@@ -11365,7 +11454,8 @@ async function fetchQueryDeck(deckValue) {
    X-Deck-Writable header. A deck loaded from it is written back to its file about a second after each
    change, and at once on Save or Cmd/Ctrl-S. Each save sends the SHA-1 of the version this page last
    loaded or wrote; the server refuses (409) when the file has changed on disk since, and the page then
-   stops saving until reloaded. Static hosting never sends the header, so nothing here runs there. */
+   takes that change in (see "Edits made outside this page"). Static hosting never sends the header,
+   so nothing here runs there. */
 const DISK_SAVE_URL = `${EDITOR_SERVER_PREFIX}save`;
 const DISK_SAVE_DELAY = 900;
 let diskSaveTimer = null;
@@ -11375,7 +11465,7 @@ function connectDiskDeck(url, version) {
   let name = url.pathname.split('/').pop();
   try { name = decodeURIComponent(name); } catch {}
   /* path stays URL-encoded; the server decodes it once. */
-  state.diskDeck = {path:url.pathname, name, version, text:deckFileText(), conflict:false, chain:Promise.resolve(true)};
+  state.diskDeck = {path:url.pathname, name, version, text:deckFileText(), conflict:false, checking:false, note:'', chain:Promise.resolve(true)};
   setStatus(`Editing ${state.diskDeck.name} · saves to disk`, 'saved');
 }
 function diskSavePending() {
@@ -11413,14 +11503,16 @@ async function writeDiskDeck(disk, text) {
         /* The file now holds this version, so it is no longer local work for the restore history. */
         state.baseHash = deckHash(JSON.stringify(JSON.parse(text)));
         storageSet(STORAGE_BASEHASH, state.baseHash);
-        setStatus(`Saved to ${disk.name}`, 'saved');
+        setStatus(`Saved to ${disk.name}${disk.note ? ` (${disk.note})` : ''}`, 'saved');
+        disk.note = '';
       }
       return true;
     }
     if (response.status === 409) {
+      /* The file changed on disk since this page last loaded or wrote it: take that change in (which
+         saves the merged deck), unless this page is leaving the deck anyway. */
+      if (current()) return takeInDiskChange(disk);
       disk.conflict = true;
-      /* A reload loads the disk version, so keep this one under Restore now. */
-      if (current()) await pushRestorePoint(JSON.stringify(state.deck), {name:disk.name, reason:'not saved: file changed on disk', source:state.source, baseUrl:state.baseUrl});
       setStatus(`${disk.name} changed on disk: NOT saved. Reload to load it; this version stays under Restore.`, 'error');
     } else setStatus(`NOT saved to ${disk.name}: ${reply.error || response.status}`, 'error');
   } catch {
@@ -11433,6 +11525,150 @@ async function disconnectDiskDeck() {
   const disk = state.diskDeck;
   await saveToDisk();
   if (state.diskDeck === disk) state.diskDeck = null;
+}
+/* ---------- Edits made outside this page ----------
+   While the editor server serves the deck, the page asks for the file's SHA-1 every few seconds and
+   whenever the window regains focus; a refused save (409) asks too. A changed file is taken in slide
+   by slide against the version this page last loaded or wrote (disk.text): a slide only the file
+   changed comes from the file, a slide only this page changed stays, and the merged deck is saved
+   back. When both changed the same slide, the deck settings or the list of slides, nothing is merged:
+   saving stops as before, this version goes under Restore, and the status names what both changed.
+   Undo takes an outside change back. */
+const DISK_POLL = 4000;
+const canonicalJson = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item)
+  ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
+/* Three normalized decks: the common ancestor, this page's and the file's. */
+function mergeDiskDecks(base, mine, theirs) {
+  const same = (a, b) => canonicalJson(a) === canonicalJson(b);
+  const conflicts = [];
+  const pick = (b, m, t, label) => {
+    if (same(m, b)) return t;
+    if (!same(t, b) && !same(m, t)) conflicts.push(label);
+    return m;
+  };
+  const slideLabel = slide => `“${slideTitleText(slide) || slide.id}”`;
+  const meta = pick(base.meta, mine.meta, theirs.meta, 'the deck settings');
+  const assets = {};
+  new Set([base, mine, theirs].flatMap(deck => Object.keys(deck.assets))).forEach(key => {
+    const value = pick(base.assets[key], mine.assets[key], theirs.assets[key], `the pasted image ${key}`);
+    if (value !== undefined) assets[key] = value;
+  });
+  const ids = deck => deck.slides.map(slide => slide.id);
+  const order = pick(ids(base), ids(mine), ids(theirs), 'the list of slides (added, removed or moved)');
+  if (conflicts.length) return {conflicts};
+  const [b, m, t] = [base, mine, theirs].map(deck => new Map(deck.slides.map(slide => [slide.id, slide])));
+  /* A slide one side removed must be unchanged on the other. */
+  b.forEach((slide, id) => {
+    const kept = order.includes(id) ? null : m.get(id) || t.get(id);
+    if (kept && !same(kept, slide)) conflicts.push(slideLabel(kept));
+  });
+  const slides = order.map(id => {
+    const ms = m.get(id), ts = t.get(id);
+    return ms && ts ? pick(b.get(id), ms, ts, slideLabel(ms)) : ms || ts;
+  });
+  return conflicts.length ? {conflicts} : {conflicts, deck:normalizeDeck({...mine, meta, assets, slides})};
+}
+/* Runs in disk.chain, so never during a save. Resolves to false when the change could not be taken in. */
+async function takeInDiskChange(disk) {
+  const current = () => state.diskDeck === disk && !disk.conflict;
+  if (!current()) return false;
+  let text, version;
+  try {
+    const response = await fetch(disk.path, {cache:'no-store'});
+    version = response.headers.get('X-Content-Sha1');
+    if (!response.ok) throw new Error(`${response.status}${response.statusText ? ` ${response.statusText}` : ''}`);
+    if (!version) throw new Error('it is not a valid ModernSlides deck right now');
+    text = await response.text();
+  } catch (error) {
+    if (current()) setStatus(`${disk.name} changed on disk but could not be read (${error.message}); not loaded yet`, 'error');
+    return false;
+  }
+  if (!current()) return false;
+  if (version === disk.version) return true;
+  let theirs;
+  try { theirs = deckFromText(text, disk.name); }
+  catch (error) { setStatus(`${disk.name} changed on disk but is not a valid deck (${error.message}); not loaded yet`, 'error'); return false; }
+  /* From here to the end nothing waits, so no typing slips in between the merge and its result. */
+  if (state.editMode && state.dirty) commitEditor({record:true});
+  const base = normalizeDeck(JSON.parse(disk.text));
+  const mine = normalizeDeck(JSON.parse(deckFileText()));
+  const local = canonicalJson(mine) !== canonicalJson(base);
+  const {deck, conflicts} = local ? mergeDiskDecks(base, mine, theirs) : {deck:theirs, conflicts:[]};
+  if (conflicts.length) {
+    disk.conflict = true;
+    const named = conflicts.length > 3 ? `${conflicts.slice(0, 3).join(', ')} and ${conflicts.length - 3} more` : conflicts.join(', ');
+    setStatus(`${disk.name} changed on disk, and this tab also changed ${named}: NOT saved. Reload to load the file; this version stays under Restore.`, 'error');
+    await pushRestorePoint(JSON.stringify(state.deck), {name:disk.name, reason:'not saved: file changed on disk', source:state.source, baseUrl:state.baseUrl});
+    return false;
+  }
+  const position = Math.max(0, state.deck.slides.findIndex(slide => slide.id === state.currentSlideId));
+  const editing = state.editMode ? state.editorSlideId : null;
+  pushUndo();
+  state.deck = deck;
+  disk.version = version;
+  disk.text = deckFileText(theirs);
+  state.baseHash = deckHash(JSON.stringify(theirs));
+  storageSet(STORAGE_BASEHASH, state.baseHash);
+  citationMemo = null;
+  loadMathJax(deck.meta.theme);
+  if (!deck.slides.some(slide => slide.id === state.currentSlideId)) state.currentSlideId = deck.slides[Math.min(position, deck.slides.length - 1)].id;
+  state.currentStep = Math.min(state.currentStep, currentSlide()?.steps || 0);
+  storageSet(STORAGE_SLIDE, state.currentSlideId);
+  const before = new Map(mine.slides.map(slide => [slide.id, canonicalJson(slide)]));
+  const changed = deck.slides.filter(slide => before.get(slide.id) !== canonicalJson(slide)).length
+                + mine.slides.filter(slide => !deck.slides.some(item => item.id === slide.id)).length;
+  if (editing) {
+    /* The text box is reloaded only when its slide changed, keeping the cursor where it was. */
+    const box = $('body-editor');
+    if (state.currentSlideId !== editing || before.get(editing) !== canonicalJson(currentSlide())) {
+      const {selectionStart, selectionEnd, scrollTop} = box;
+      loadEditorsFromCurrent();
+      if (state.currentSlideId === editing) {
+        box.setSelectionRange(Math.min(selectionStart, box.value.length), Math.min(selectionEnd, box.value.length));
+        box.scrollTop = scrollTop;
+      }
+    } else {
+      const index = deck.slides.findIndex(slide => slide.id === editing);
+      $('editor-slide-position').textContent = `${index + 1} / ${deck.slides.length}`;
+      $('editor-prev-slide').disabled = index <= 0;
+      $('editor-next-slide').disabled = index >= deck.slides.length - 1;
+      relintEditor();
+    }
+  }
+  const parts = [changed ? `${changed} slide${changed === 1 ? '' : 's'}` : '', canonicalJson(mine.meta) !== canonicalJson(deck.meta) ? 'the deck settings' : ''].filter(Boolean);
+  const what = parts.join(' and ') || 'the slide order';
+  disk.note = local ? `merged with ${what} changed on disk` : '';
+  if (!local) setStatus(`Reloaded ${disk.name}: ${what} changed on disk`, 'saved');
+  /* With this page's edits in it, the merged deck differs from the file and autosave writes it back. */
+  autosave();
+  scheduleRender('changed on disk');
+  return true;
+}
+function checkDiskDeck() {
+  const disk = state.diskDeck;
+  if (!disk || disk.conflict || disk.checking || document.hidden) return;
+  disk.checking = true;
+  disk.chain = disk.chain.then(async () => {
+    try {
+      if (state.diskDeck !== disk || disk.conflict) return true;
+      const response = await fetch(disk.path, {method:'HEAD', cache:'no-store'});
+      if (response.headers.get('X-Content-Sha1') === disk.version) return true;
+      if (!response.ok) {
+        if (state.diskDeck === disk) setStatus(`${disk.name} cannot be read from disk (${response.status}); edits are not saved`, 'error');
+        return false;
+      }
+      return await takeInDiskChange(disk);
+    } catch {
+      return true;   // the editor server is not running; the next save says so
+    } finally {
+      disk.checking = false;
+    }
+  });
+}
+function setupDiskWatch() {
+  window.addEventListener('focus', checkDiskDeck);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDiskDeck(); });
+  setInterval(checkDiskDeck, DISK_POLL);
 }
 function downloadText(text, name) {
   const blob = new Blob([text], {type:'application/json'});
@@ -14024,6 +14260,50 @@ function scheduleHighlight() {
     layer.scrollTop = editor.scrollTop;
     updateLinkHover();
   });
+  scheduleProblemMarks();
+}
+/* The warnings under the slide text name what they are about (see lintSlide); problemRanges finds it
+   in the text as it is now, so the marks follow typing until the next check. */
+function problemRanges(text) {
+  const ranges = [], lines = text.split('\n'), starts = [];
+  lines.reduce((offset, line) => { starts.push(offset); return offset + line.length + 1; }, 0);
+  (state.editorProblems || []).forEach(problem => {
+    const line = Number(problem.text.match(/^Line (\d+):/)?.[1]) - 1;
+    if (lines[line]?.trim()) ranges.push([starts[line] + lines[line].length - lines[line].trimStart().length, starts[line] + lines[line].trimEnd().length]);
+    [].concat(problem.find || []).forEach(needle => {
+      if (needle instanceof RegExp) { for (const match of text.matchAll(needle)) if (match[0]) ranges.push([match.index, match.index + match[0].length]); }
+      else if (needle) for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) ranges.push([at, at + needle.length]);
+    });
+  });
+  ranges.sort((a, b) => a[0] - b[0]);
+  return ranges.reduce((merged, range) => {
+    const last = merged.at(-1);
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]); else merged.push([...range]);
+    return merged;
+  }, []);
+}
+let problemFrame = 0;
+function scheduleProblemMarks() {
+  cancelAnimationFrame(problemFrame);
+  problemFrame = requestAnimationFrame(() => {
+    const editor = $('body-editor'), layer = $('body-problems'), text = editor.value;
+    const ranges = problemRanges(text);
+    let html = '', last = 0;
+    ranges.forEach(([from, to]) => { html += `${escapeHtml(text.slice(last, from))}<span class="problem">${escapeHtml(text.slice(from, to))}</span>`; last = to; });
+    layer.innerHTML = ranges.length ? html + escapeHtml(text.slice(last)) + (text.endsWith('\n') ? ' ' : '') : '';
+    layer.scrollTop = editor.scrollTop;
+  });
+}
+/* Clicking the warnings selects the first underlined text. */
+function selectFirstProblem() {
+  const editor = $('body-editor'), [range] = problemRanges(editor.value);
+  if (!state.editMode || !range) return;
+  editor.focus();
+  editor.setSelectionRange(range[0], range[0]);
+  /* A collapsed caret scrolls into view on blur and focus; then select the whole range. */
+  editor.blur();
+  editor.focus();
+  editor.setSelectionRange(range[0], range[1]);
 }
 /* A slide link under the mouse in the slide text is underlined in the coloured copy, and the box's
    tooltip says how to follow it; with Cmd (Ctrl) held the pointer is a hand. The links are found in the
@@ -14049,7 +14329,10 @@ function setupHighlight() {
   const native = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   Object.defineProperty(editor, 'value', {configurable: true, get() { return native.get.call(this); }, set(text) { native.set.call(this, text); scheduleHighlight(); }});
   editor.addEventListener('input', scheduleHighlight);
-  editor.addEventListener('scroll', () => { layer.scrollTop = editor.scrollTop; layer.scrollLeft = editor.scrollLeft; });
+  editor.addEventListener('scroll', () => {
+    for (const copy of [layer, $('body-problems')]) { copy.scrollTop = editor.scrollTop; copy.scrollLeft = editor.scrollLeft; }
+  });
+  $('warning-status').addEventListener('click', selectFirstProblem);
   new ResizeObserver(scheduleHighlight).observe(editor);
   editor.addEventListener('mousemove', event => { linkHover.pointer = {x: event.clientX, y: event.clientY}; linkHover.modifier = commandModifier(event); updateLinkHover(); });
   editor.addEventListener('mouseleave', () => { linkHover.pointer = null; updateLinkHover(); });
@@ -14073,6 +14356,7 @@ async function initialize() {
   setupSlideIdField();
   setupEvents();
   setupTableFileRefresh();
+  setupDiskWatch();
   registerOfflineSupport();
   $('publish-deck').hidden = !SITE.publish;
   /* A viewer that asks before remembering decks drops leftovers from a session that did not opt in. */
