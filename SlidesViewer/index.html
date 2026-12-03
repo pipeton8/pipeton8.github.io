@@ -5257,7 +5257,7 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 /* Syntax colours: the text box is transparent over #body-highlight, a copy of its text with colours
    (highlightSlideText). Both must lay text out identically, so they share every metric here. */
 #body-editor-wrap { position: relative; min-width: 0; min-height: 0; background: var(--ui-editor); }
-#body-editor, #body-highlight {
+#body-editor, #body-highlight, #body-caret-mirror {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -5276,6 +5276,42 @@ html[data-notes="hidden"] #notes-pane { display: none; }
   scrollbar-gutter: stable;
 }
 #body-highlight { overflow: hidden; color: var(--ui-text); pointer-events: none; }
+/* A copy of the text up to the cursor, laid out like the box, to place the suggestions (placeSuggestions). */
+#body-caret-mirror { overflow: hidden; visibility: hidden; pointer-events: none; }
+#suggestions {
+  position: absolute;
+  z-index: 5;
+  min-width: 16rem;
+  max-width: min(34rem, calc(100% - 8px));
+  max-height: 15.5em;
+  overflow-y: auto;
+  padding: .2rem 0;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: .35rem;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 .5rem 1.4rem rgba(0,0,0,.18);
+  font: max(12px, calc(var(--editor-font-size, 12px) * .95))/1.35 var(--ui-font);
+}
+.suggestion { display: flex; align-items: baseline; gap: .6rem; padding: .22rem .6rem; cursor: pointer; white-space: nowrap; }
+.suggestion:hover { background: var(--ui-subtle); }
+.suggestion[aria-selected="true"] { background: var(--ui-tab); color: var(--ui-tab-active-text); }
+.suggestion-label { font-family: var(--ui-mono); font-weight: 600; }
+.suggestion-notice { padding: .22rem .6rem; color: var(--ui-muted); white-space: nowrap; }
+.suggestion-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-muted); }
+.suggestion-swatch { align-self: center; flex: none; width: .8em; height: .8em; border-radius: .15em; border: 1px solid var(--ui-line-strong); }
+#goto-modal { place-items: start center; padding-top: 12vh; }
+.goto-card { width: min(560px, 94vw); padding: .6rem; }
+#goto-input { width: 100%; padding: .5rem .6rem; border: 1px solid var(--ui-line-strong); border-radius: .35rem; background: var(--ui-editor); color: var(--ui-text); font: 1rem var(--ui-font); }
+#goto-input:focus { outline: 2px solid var(--ui-focus); outline-offset: -1px; }
+#goto-list { max-height: 55vh; overflow-y: auto; margin-top: .4rem; }
+.goto-row { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) auto; gap: .6rem; align-items: baseline; padding: .32rem .5rem; border-radius: .3rem; cursor: pointer; }
+.goto-row:hover { background: var(--ui-subtle); }
+.goto-row[aria-selected="true"] { background: var(--ui-tab); color: var(--ui-tab-active-text); }
+.goto-row.current .goto-title { font-weight: 700; }
+.goto-number { color: var(--ui-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.goto-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goto-id { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-muted); font: .85em var(--ui-mono); }
 #body-editor {
   min-height: 0;
   resize: none;
@@ -5722,7 +5758,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 54d081b76907 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides f8214044d59b by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5733,7 +5769,7 @@ window.ModernSlidesEditor = (() => {
   const root = document.documentElement;
   const THEMES = ['auto', 'light', 'dark', 'slate'];
   const KEY_THEME = 'modernslides.editorTheme', KEY_PREFS = 'modernslides.editorPrefs';
-  const DEFAULTS = {textSize: 12, uiScale: 90, notes: false, rail: true, railWidth: 240, highlight: true, preview: 'off', previewLayout: 'side', splitSide: .5, splitBelow: .5, clickAdvance: false, tabIndents: true, printLetter: false};
+  const DEFAULTS = {textSize: 12, uiScale: 90, notes: false, rail: true, railWidth: 240, highlight: true, preview: 'off', previewLayout: 'side', splitSide: .5, splitBelow: .5, clickAdvance: false, tabIndents: true, suggest: true, printLetter: false};
   const clamp = (value, low, high, fallback) => Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Number(value))) : fallback;
   const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const load = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -5761,6 +5797,7 @@ window.ModernSlidesEditor = (() => {
       splitBelow: clamp(saved.splitBelow, .15, .85, DEFAULTS.splitBelow),
       clickAdvance: typeof saved.clickAdvance === 'boolean' ? saved.clickAdvance : DEFAULTS.clickAdvance,
       tabIndents: typeof saved.tabIndents === 'boolean' ? saved.tabIndents : DEFAULTS.tabIndents,
+      suggest: typeof saved.suggest === 'boolean' ? saved.suggest : DEFAULTS.suggest,
       printLetter: typeof saved.printLetter === 'boolean' ? saved.printLetter : DEFAULTS.printLetter
     };
   }
@@ -5825,7 +5862,9 @@ window.ModernSlidesEditor = (() => {
         <div id="edit-split">
         <div id="body-editor-wrap">
           <pre id="body-highlight" aria-hidden="true"></pre>
-          <textarea id="body-editor" spellcheck="true" aria-label="Slide body syntax" placeholder="Title: New slide&#10;&#10;Text: Write here."></textarea>
+          <textarea id="body-editor" spellcheck="true" aria-label="Slide body syntax" aria-autocomplete="list" aria-controls="suggestions" placeholder="Title: New slide&#10;&#10;Text: Write here."></textarea>
+          <pre id="body-caret-mirror" aria-hidden="true"></pre>
+          <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
         </div>
         <div id="preview-resizer" role="separator" tabindex="0" aria-label="Resize the text and the preview (drag; double-click resets)" title="Drag to resize; double-click for half and half"></div>
         <div id="editor-preview" aria-label="Live preview of this slide"><div id="editor-preview-slot" class="stage-slot"></div></div>
@@ -5940,6 +5979,7 @@ window.ModernSlidesEditor = (() => {
   <label class="menu-check"><input id="editor-show-rail" type="checkbox"><span>Slide thumbnails</span></label>
   <label class="menu-check"><input id="editor-highlight" type="checkbox"><span>Syntax colours</span></label>
   <label class="menu-check" title="On: Tab indents the slide text and Shift+Tab removes an indent. Off: Tab moves to the next control, as on the rest of the page."><input id="editor-tab-indents" type="checkbox"><span>Tab key indents slide text</span></label>
+  <label class="menu-check" title="On: commands, options, citation keys, slide IDs and colours are suggested as you type the slide text. Off: only Ctrl+Space shows them."><input id="editor-suggest" type="checkbox"><span>Suggest while typing</span></label>
   <label class="menu-check" title="Presenting: a mouse or trackpad click on the right or left half moves forward or back. Keys, clickers and touch taps always work."><input id="editor-click-advance" type="checkbox"><span>Click the slide to advance</span></label>
   <button id="editor-settings-reset" class="menu-item" type="button"><i class="fa-solid fa-rotate"></i><span>Reset editor settings</span></button>
 </div>
@@ -5984,6 +6024,14 @@ window.ModernSlidesEditor = (() => {
       <button type="button" data-close-modal="publish-modal">Cancel</button>
       <button id="confirm-publish" type="button">Publish</button>
     </div>
+  </div>
+</div>
+
+<div id="goto-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="goto-title">
+  <div class="modal-card goto-card">
+    <h2 id="goto-title" class="sr-only">Go to slide</h2>
+    <input id="goto-input" type="text" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="goto-list" placeholder="Go to slide: number, title or ID">
+    <div id="goto-list" role="listbox" aria-label="Slides"></div>
   </div>
 </div>
 
@@ -6066,9 +6114,10 @@ Text: Appears on the first advance.
 BigText: Appears on the second advance.
 [End Step 2]</pre>
       </section>
-      <section>
+      <section id="help-keyboard">
         <h3>Keyboard</h3>
-        <pre>E   edit / present
+        <pre>?   this list
+E   edit / present
 Cmd/Ctrl+Enter  edit / present,
     also while typing
 Cmd/Ctrl+Shift+Enter  present
@@ -6080,6 +6129,8 @@ Shift+P print every reveal step
 N   print with notes
 ← → previous / next step or slide
 Home / End first / last slide
+G or Cmd/Ctrl+G  go to a slide
+    by number, title or ID
 Esc leave fullscreen or presentation
 Cmd/Ctrl+S save the deck
 Cmd/Ctrl+P print slides
@@ -6090,12 +6141,34 @@ to open it; drop images on the
 slide text to embed them.
 
 In the editor:
+Cmd+Option+N  new slide after this
+    (Ctrl+Alt+N); with Shift:
+    duplicate this slide
+Cmd+Option+↑ ↓  previous / next slide
+
+In the slide text:
+Ctrl+Space  suggestions (they also
+    appear as you type; Option+Space
+    on a Mac); Enter or Tab takes
+    one, Esc closes
+Cmd/Ctrl+B / I  bold / italic
+$ * _ [ (  with text selected:
+    wrap it
+Enter  next list item; on an
+    empty item, end the list
+Option+↑ ↓  move lines (Alt)
+Shift+Option+↑ ↓  copy lines
+Cmd/Ctrl+/  comment out lines
+Tab / Shift+Tab  indent / outdent
+
+A letter and : at a line's start:
 t: Title      b: BigText
 x: Text       s: SmallText
 y: TinyText   I: Image
 C: Columns    T: Table
 q: Quote      F: Background(full)
-W: Website</pre>
+W: Website    h: Header
+a: Aside</pre>
       </section>
       <section>
         <h3>Arguments</h3>
@@ -12522,15 +12595,22 @@ function alignSelection(align) {
 /* Every change the app makes to the text in a box (formatting buttons, Tab, shortcut expansions, pasted
    images) goes through here. insertText keeps it in the browser's own undo (Cmd/Ctrl+Z), which setting
    the text from code would not; it needs the box focused, so a hidden box takes the plain write. */
+/* Replaces text in a box undoably (the browser's own insertText, or delete for ''). While it runs,
+   editorInserting is true, so the suggestions open only for what the user types. */
+let editorInserting = false;
 function replaceEditorText(textarea, text, start, end) {
+  if (!text && start === end) return;
   textarea.focus();
   textarea.setSelectionRange(start, end);
   let inserted = false;
-  if (document.activeElement === textarea) { try { inserted = document.execCommand('insertText', false, text); } catch {} }
-  if (!inserted) {
-    textarea.setRangeText(text, start, end, 'end');
-    textarea.dispatchEvent(new Event('input', {bubbles:true}));
-  }
+  editorInserting = true;
+  try {
+    if (document.activeElement === textarea) { try { inserted = document.execCommand(text ? 'insertText' : 'delete', false, text); } catch {} }
+    if (!inserted) {
+      textarea.setRangeText(text, start, end, 'end');
+      textarea.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+  } finally { editorInserting = false; }
 }
 /* The editing keys in a text box: Cmd+Z, Cmd+Shift+Z, Cmd+A, Cmd+X and Cmd+C run the box's own undo,
    redo, select-all, cut and copy. On macOS the browser leaves these keys to the application's Edit
@@ -12662,6 +12742,26 @@ function indentEditorText(textarea, outdent = false) {
   const newEnd = Math.max(newStart, end + replacement.length - (blockEnd - blockStart));
   textarea.setSelectionRange(newStart, newEnd);
 }
+/* ---------- Slide-text templates, suggestions and editing keys ---------- */
+/* What a command inserts: | marks where the cursor goes, and later lines take the line's indent.
+   Blocks with an End are laid out as the app writes them back (column contents and code two spaces
+   in, table rows not). */
+const DIRECTIVE_TEMPLATES = {
+  title: 'Title: |', header: 'Header: |', bigtext: 'BigText: |', text: 'Text: |', smalltext: 'SmallText: |',
+  tinytext: 'TinyText: |', quote: 'Quote: |', image: 'Image: |', website: 'Website: |', aside: 'Aside: |',
+  background: 'Background: |', fullbackground: 'Background(full): |', break: 'Break: |', rule: 'Rule:|',
+  references: 'References:|', columns: 'Columns:\n  |\n---\n  \nEnd', table: 'Table:\n|\nEnd', code: 'Code:\n  |\nEnd'
+};
+/* Writes a template over [from, to] (undoably) and puts the cursor at its mark. */
+function insertTemplate(textarea, template, from, to, indent = '') {
+  const lines = template.split('\n').map((line, index) => index ? indent + line : line);
+  const text = lines.join('\n'), mark = text.indexOf('|');
+  replaceEditorText(textarea, mark < 0 ? text : text.slice(0, mark) + text.slice(mark + 1), from, to);
+  const caret = from + (mark < 0 ? text.length : mark);
+  textarea.setSelectionRange(caret, caret);
+}
+/* A letter and a colon at the start of a line (t: s: T: ...) write a command (see the help). */
+const LETTER_SHORTCUTS = {t:'title', b:'bigtext', x:'text', s:'smalltext', y:'tinytext', I:'image', q:'quote', W:'website', F:'fullbackground', C:'columns', T:'table', h:'header', a:'aside'};
 function expandSingleLetterShortcut(event) {
   if (event.key !== ':') return;
   const textarea = event.currentTarget;
@@ -12669,16 +12769,448 @@ function expandSingleLetterShortcut(event) {
   if (cursor !== textarea.selectionEnd) return;
   const lineStart = textarea.value.lastIndexOf('\n', cursor - 1) + 1;
   const current = textarea.value.slice(lineStart, cursor);
-  if (current.length !== 1) return;
-  const map = {
-    t:'Title: ', b:'BigText: ', x:'Text: ', s:'SmallText: ', y:'TinyText: ',
-    I:'Image: ', q:'Quote(): ', W:'Website: ', F:'Background(full): ',
-    C:'Columns():\n\nEnd', T:'Table(header=1):\n\nEnd', h:'Header: ', a:'Aside: '
-  };
-  const replacement = map[current];
-  if (!replacement) return;
+  const match = current.match(/^([ \t]*)([A-Za-z])$/);
+  const name = match && LETTER_SHORTCUTS[match[2]];
+  if (!name) return;
   event.preventDefault();
-  replaceEditorText(textarea, replacement, lineStart, cursor);
+  insertTemplate(textarea, DIRECTIVE_TEMPLATES[name], lineStart + match[1].length, cursor, match[1]);
+}
+
+/* Suggestions while typing the slide text, in a list under the cursor: commands at the start of a
+   line (End inside Columns, Table or Code), a command's options inside its parentheses and their
+   values, citation keys from the deck's .bib after \citet{ (any \cite command) or (cite:, slide IDs
+   after ](#, colours after ]{, and [Step N] / [End Step N] after a [ at the start of a line. They open
+   as one types (the "Suggest while typing" editor setting) or with Ctrl+Space; arrows choose, Enter or
+   Tab takes one, Esc closes. Matching is by start, then by the capitals (st for SmallText), then
+   anywhere in the name, then in its description. */
+const DIRECTIVE_SUGGESTIONS = [
+  ['title', 'Title', 'the slide title'], ['text', 'Text', 'body text'], ['smalltext', 'SmallText', 'smaller supporting text'],
+  ['bigtext', 'BigText', 'large text'], ['tinytext', 'TinyText', 'source or footnote text'], ['image', 'Image', 'a figure: path | caption'],
+  ['table', 'Table', 'cells split by |, one row a line, until End'], ['columns', 'Columns', 'side by side: --- between columns, End'],
+  ['quote', 'Quote', 'a quotation: Quote(source):'], ['header', 'Header', 'section name in the navigation bar, or corner text'],
+  ['references', 'References', 'the cited entries'], ['website', 'Website', 'a web page or video'],
+  ['code', 'Code', 'code until End: Code(python):'], ['aside', 'Aside', 'an annotation on the slide'],
+  ['background', 'Background', 'an image behind the slide'], ['break', 'Break', 'vertical space, in lines'], ['rule', 'Rule', 'a horizontal line']
+];
+const ARG_STEP = ['step=', 'shown from reveal step N (1-3: steps 1 to 3)'];
+const ARG_ALIGN = ['align=', 'left, center or right'];
+const TEXT_ARGS = [ARG_ALIGN, ['steps', 'reveal the list items one at a time'], ARG_STEP];
+const DIRECTIVE_ARGS = {
+  title: [ARG_ALIGN, ARG_STEP], quote: [ARG_ALIGN, ARG_STEP],
+  bigtext: TEXT_ARGS, text: TEXT_ARGS, smalltext: TEXT_ARGS, tinytext: TEXT_ARGS,
+  image: [['width=', 'narrower than its space, e.g. 70%'], ['fit=', 'cover fills and crops (default contain)'], ['focus=', 'the point cover keeps, e.g. 65% 40%'], ARG_STEP],
+  website: [['poster=', 'an image for print'], ARG_STEP],
+  columns: [['valign=', 'top or bottom (default center)'], ['widths=', 'proportions, e.g. 2,1 (default equal)'], ARG_STEP],
+  table: [['header=', 'header rows (default 1)'], ['headercol=', 'header columns (default 0)'], ['columnAlign=', 'one per column, e.g. l,r,r (default l)'], ['widths=', 'proportions; leave out to follow the text'], ARG_STEP],
+  references: [['size=', 'big, normal or tiny (default small)'], ['count=', 'entries on this slide'], ARG_STEP],
+  code: ['python', 'r', 'julia', 'stata', 'latex', 'bash'].map(lang => [lang, 'language']),
+  background: [['full', 'not tinted, whole image shown']],
+  break: [ARG_STEP], rule: [ARG_STEP],
+  button: [['right', 'float to the right'], ['left', 'float to the left'], ['size=', 'scale; 1 is the normal size']]
+};
+/* Values worth suggesting (a default is left out: it need not be written). */
+const ARG_VALUES = {align: ['left', 'center', 'right'], valign: ['top', 'bottom'], fit: ['cover'], header: ['0', '2'], headercol: ['1'], 'references.size': ['big', 'normal', 'tiny']};
+const COLOUR_SUGGESTIONS = [['accent', 'the theme accent'], ['muted', 'the theme muted colour'], ['text', 'the theme text colour'],
+  ...['red', 'darkred', 'crimson', 'orange', 'goldenrod', 'olive', 'green', 'darkgreen', 'teal', 'blue', 'darkblue', 'navy', 'purple', 'brown', 'gray', 'black'].map(name => [name, '', name])];
+/* The Columns, Table and Code blocks still open after these lines (innermost last). */
+function openContainers(lines) {
+  const stack = [];
+  for (const line of lines) {
+    const here = line.trim();
+    if (stack.at(-1) === 'code' || stack.at(-1) === 'table') { if (here === 'End') stack.pop(); continue; }
+    if (isCommentLine(line)) continue;
+    if (here === 'End') { stack.pop(); continue; }
+    const directive = matchDirective(line);
+    if (directive && (directive.name === 'columns' || directive.name === 'code' || (directive.name === 'table' && !directive.value.trim()))) stack.push(directive.name);
+  }
+  return stack;
+}
+/* What is being typed at the cursor, if it is something the suggestions know: its kind, the range a
+   suggestion replaces, what was typed of it, and the text that must follow it. */
+function suggestionContext(textarea, manual) {
+  const value = textarea.value, caret = textarea.selectionStart;
+  if (caret !== textarea.selectionEnd) return null;
+  const lineStart = value.lastIndexOf('\n', caret - 1) + 1;
+  const lineBreak = value.indexOf('\n', caret);
+  const before = value.slice(lineStart, caret), after = value.slice(caret, lineBreak < 0 ? value.length : lineBreak);
+  if (isCommentLine(before)) return null;
+  const range = (typed, pattern) => ({from: caret - typed.length, to: caret + (after.match(pattern) || [''])[0].length, typed});
+  let match;
+  if ((match = before.match(/\\cite[a-zA-Z]*\*?(?:\[[^\]]*\]){0,2}\{(?:[^}]*,)?\s*([^,}\s]*)$/))) return {kind: 'cite', ...range(match[1], /^[^,}\s]*/), closer: '}'};
+  if ((match = before.match(/\]\(cite:([^)\s]*)$/))) return {kind: 'cite', ...range(match[1], /^[^)\s]*/), closer: ')'};
+  if ((match = before.match(/\]\(#([A-Za-z0-9_-]*)$/))) return {kind: 'slide', ...range(match[1], /^[A-Za-z0-9_-]*/), closer: ')'};
+  if ((match = before.match(/\]\{([#A-Za-z0-9]*)$/))) return {kind: 'colour', ...range(match[1], /^[#A-Za-z0-9]*/), closer: '}'};
+  let args = before.match(/\\(button)\(([^)]*)$/);
+  if (!args && (match = before.match(/^\s*([A-Za-z][A-Za-z0-9]*)\(([^)]*)$/)) && DIRECTIVES.has(match[1].toLowerCase())) args = match;
+  if (args) {
+    const name = args[1].toLowerCase();
+    const written = `${args[2]}${(after.match(/^[^)]*/) || [''])[0]}`.split(';').map(chunk => chunk.trim().split('=')[0].trim().toLowerCase());
+    const chunk = args[2].slice(args[2].lastIndexOf(';') + 1).replace(/^\s+/, '');
+    const equals = chunk.indexOf('=');
+    if (equals > 0) return {kind: 'value', name, key: chunk.slice(0, equals).trim().toLowerCase(), ...range(chunk.slice(equals + 1).trimStart(), /^[^;)]*/)};
+    return {kind: 'option', name, written, ...range(chunk, /^[A-Za-z]*/)};
+  }
+  const inside = openContainers(value.slice(0, lineStart).split('\n')).at(-1) || '';
+  if ((match = before.match(/^([ \t]*)(\[[A-Za-z ]*\d*)$/)) && inside !== 'code' && inside !== 'table') return {kind: 'step', ...range(match[2], /^[A-Za-z \d]*\]?/), lineStart};
+  if ((match = before.match(/^([ \t]*)([A-Za-z]*)$/))) {
+    const rest = (after.match(/^[A-Za-z0-9]*/) || [''])[0];
+    const tail = after.slice(rest.length);
+    if (!manual && !match[2]) return null;
+    if (tail.trim() && !/^\s*[(:]/.test(tail)) return null;
+    if (inside === 'code' && !manual && !/^e/i.test(match[2])) return null;
+    return {kind: 'directive', ...range(match[2], /^[A-Za-z0-9]*/), indent: match[1], inside, renaming: /^\s*[(:]/.test(tail)};
+  }
+  return null;
+}
+/* How well a suggestion matches what was typed: 0 by its start, 1 by its capitals, 2 inside its
+   name, 3 in its description; -1 not at all. */
+function suggestionRank(label, typed, description = '') {
+  if (!typed) return 0;
+  const want = typed.toLowerCase(), lower = label.toLowerCase();
+  if (lower.startsWith(want)) return 0;
+  if (want.length > 1 && (label[0] + label.slice(1).replace(/[^A-Z0-9]/g, '')).toLowerCase().startsWith(want)) return 1;
+  if (lower.includes(want)) return 2;
+  return description.toLowerCase().includes(want) ? 3 : -1;
+}
+function slideTitleText(slide) {
+  /* Buttons (often a Back link) are not part of the title; colour spans keep their text. */
+  const title = String(slide?.blocks?.find(block => block.type === 'title')?.content || '');
+  return plainTextFromMarkup(title.replace(/\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)/gi, '').replace(/\[([^\]\n]*)\]\{[^{}\n]*\}/g, '$1')).replace(/\s+/g, ' ');
+}
+function suggestionItems(context) {
+  let items = [];
+  if (context.kind === 'directive') {
+    if (context.inside) items.push({label: 'End', insert: 'End', detail: `closes the ${context.inside === 'columns' ? 'Columns' : context.inside === 'table' ? 'Table' : 'Code'} block`});
+    if (context.inside !== 'table' && context.inside !== 'code') {
+      DIRECTIVE_SUGGESTIONS.forEach(([name, label, detail]) => items.push(context.renaming ? {label, insert: label, detail} : {label, insert: DIRECTIVE_TEMPLATES[name], template: true, detail}));
+    }
+  } else if (context.kind === 'option') {
+    (DIRECTIVE_ARGS[context.name] || []).forEach(([label, detail]) => {
+      const key = label.replace('=', '').toLowerCase();
+      if (context.written.includes(key) && key !== context.typed.toLowerCase()) return;
+      const values = ARG_VALUES[`${context.name}.${key}`] || ARG_VALUES[key];
+      items.push({label, insert: label, detail, again: label.endsWith('=') && !!values});
+    });
+  } else if (context.kind === 'value') {
+    (ARG_VALUES[`${context.name}.${context.key}`] || ARG_VALUES[context.key] || []).forEach(value => items.push({label: value, insert: value}));
+  } else if (context.kind === 'cite') {
+    deckBibliography().entries.forEach(entry => {
+      const fields = entry.fields, names = fields.author || fields.editor || '';
+      const year = fields.year ? bibPlain(fields.year) : (/\d{4}/.exec(fields.date || '')?.[0] || '');
+      const who = names ? bibShortNames(names, bibPlain) : '';
+      const detail = [`${who}${year ? ` (${year})` : ''}`, fields.title ? bibPlain(fields.title) : ''].filter(Boolean).join(' · ');
+      items.push({label: entry.key, insert: entry.key, detail});
+    });
+  } else if (context.kind === 'slide') {
+    state.deck.slides.forEach((slide, index) => {
+      if (slide.id !== state.currentSlideId) items.push({label: slide.id, insert: slide.id, detail: `${index + 1}${slide.hidden ? ' (hidden)' : ''} · ${slideTitleText(slide) || 'no title'}`});
+    });
+  } else if (context.kind === 'colour') {
+    items = COLOUR_SUGGESTIONS.map(([label, detail, swatch]) => ({label, insert: label, detail, swatch}));
+  } else if (context.kind === 'step') {
+    const open = [];
+    let last = 0, offset = 0;
+    $('body-editor').value.split('\n').forEach(line => {
+      const start = matchStepStartLine(line);
+      if (start) last = Math.max(last, start);
+      if (offset < context.lineStart) {
+        if (start) open.push(start);
+        const end = line.trim().match(/^\[End Step\s+(\d+)\]$/i);
+        if (end) { const at = open.lastIndexOf(Number(end[1])); if (at >= 0) open.splice(at, 1); }
+      }
+      offset += line.length + 1;
+    });
+    if (open.length) items.push({label: `[End Step ${open.at(-1)}]`, insert: `[End Step ${open.at(-1)}]`, detail: 'closes the open step'});
+    items.push({label: `[Step ${last + 1}]`, insert: `[Step ${last + 1}]`, detail: 'shown from the next advance'});
+  }
+  /* Only citations and slides are also found by their description (author, title). */
+  const typed = context.kind === 'step' ? context.typed.replace(/^\[/, '') : context.typed;
+  const described = context.kind === 'cite' || context.kind === 'slide';
+  return items
+    .map((item, order) => ({...item, order, rank: suggestionRank(context.kind === 'step' ? item.label.slice(1) : item.label, typed, described ? item.detail : '')}))
+    .filter(item => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, 80);
+}
+const suggestions = {open: false, notice: false, items: [], index: 0, context: null};
+function closeSuggestions() {
+  if (!suggestions.open) return;
+  suggestions.open = false;
+  suggestions.notice = false;
+  suggestions.context = null;
+  $('suggestions').hidden = true;
+  $('body-editor').removeAttribute('aria-activedescendant');
+}
+function updateSuggestions(manual = false) {
+  const textarea = $('body-editor');
+  const context = suggestionContext(textarea, manual);
+  const items = context ? suggestionItems(context) : [];
+  if (!items.length) {
+    closeSuggestions();
+    if (manual) showSuggestionNotice(context?.kind === 'cite' ? 'No citation keys: name a .bib file in Deck settings' : 'No suggestions here');
+    return;
+  }
+  const box = $('suggestions');
+  suggestions.open = true;
+  suggestions.context = context;
+  suggestions.items = items;
+  suggestions.index = 0;
+  box.replaceChildren(...items.map((item, index) => {
+    const row = document.createElement('div');
+    row.id = `suggestion-${index}`;
+    row.className = 'suggestion';
+    row.setAttribute('role', 'option');
+    row.dataset.index = String(index);
+    if (item.swatch) { const swatch = document.createElement('span'); swatch.className = 'suggestion-swatch'; swatch.style.background = item.swatch; row.append(swatch); }
+    const label = document.createElement('span');
+    label.className = 'suggestion-label';
+    label.textContent = item.label;
+    row.append(label);
+    if (item.detail) { const detail = document.createElement('span'); detail.className = 'suggestion-detail'; detail.textContent = item.detail; row.append(detail); }
+    return row;
+  }));
+  box.hidden = false;
+  chooseSuggestion(0);
+  placeSuggestions();
+}
+/* Says at the cursor that Ctrl+Space found nothing there (so the key visibly did something); the
+   next key closes it. */
+function showSuggestionNotice(text) {
+  const textarea = $('body-editor'), box = $('suggestions'), row = document.createElement('div');
+  row.className = 'suggestion-notice';
+  row.textContent = text;
+  box.replaceChildren(row);
+  Object.assign(suggestions, {open: true, notice: true, items: [], index: 0, context: {from: textarea.selectionStart, to: textarea.selectionStart}});
+  box.hidden = false;
+  placeSuggestions();
+}
+function chooseSuggestion(index) {
+  const rows = $('suggestions').children;
+  if (!rows.length) return;
+  suggestions.index = Math.max(0, Math.min(rows.length - 1, index));
+  [...rows].forEach((row, at) => row.setAttribute('aria-selected', String(at === suggestions.index)));
+  rows[suggestions.index].scrollIntoView({block: 'nearest'});
+  $('body-editor').setAttribute('aria-activedescendant', rows[suggestions.index].id);
+}
+/* Puts the list under the start of what is being typed (above it when there is no room below),
+   measured on a hidden copy of the text laid out like the box (#body-caret-mirror). */
+function placeSuggestions() {
+  if (!suggestions.open) return;
+  const textarea = $('body-editor'), box = $('suggestions'), wrap = $('body-editor-wrap'), mirror = $('body-caret-mirror');
+  mirror.textContent = textarea.value.slice(0, suggestions.context.from);
+  const mark = document.createElement('span');
+  mark.textContent = '​';
+  mirror.append(mark);
+  const x = mark.offsetLeft - textarea.scrollLeft, y = mark.offsetTop - textarea.scrollTop, line = mark.offsetHeight;
+  mirror.textContent = '';
+  if (y + line < 0 || y > wrap.clientHeight) { closeSuggestions(); return; }
+  const left = Math.max(4, Math.min(x, wrap.clientWidth - box.offsetWidth - 4));
+  let top = y + line + 2;
+  if (top + box.offsetHeight > wrap.clientHeight - 4 && y - box.offsetHeight - 2 >= 4) top = y - box.offsetHeight - 2;
+  box.style.left = `${left}px`;
+  box.style.top = `${top}px`;
+}
+function acceptSuggestion(index = suggestions.index) {
+  const item = suggestions.items[index], context = suggestions.context;
+  if (!item || !context) return;
+  const textarea = $('body-editor');
+  closeSuggestions();
+  const next = textarea.value.slice(context.to);
+  const closer = context.closer && !next.startsWith(context.closer) && !(context.kind === 'cite' && next.startsWith(',')) ? context.closer : '';
+  if (item.template) insertTemplate(textarea, item.insert, context.from, context.to, context.indent);
+  else {
+    replaceEditorText(textarea, item.insert + closer, context.from, context.to);
+    const caret = context.from + item.insert.length + closer.length;
+    textarea.setSelectionRange(caret, caret);
+  }
+  if (item.again) updateSuggestions(true);
+}
+/* The keys the open list takes; false leaves the key to the text box. */
+function suggestionKey(event) {
+  if (!suggestions.open) return false;
+  if (suggestions.notice) {
+    closeSuggestions();
+    if (event.key !== 'Escape') return false;
+    event.preventDefault(); event.stopPropagation();
+    return true;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) { closeSuggestions(); return false; }
+  const page = Math.max(1, Math.floor($('suggestions').clientHeight / ($('suggestions').firstElementChild?.offsetHeight || 20)) - 1);
+  if (event.key === 'ArrowDown') chooseSuggestion((suggestions.index + 1) % suggestions.items.length);
+  else if (event.key === 'ArrowUp') chooseSuggestion((suggestions.index - 1 + suggestions.items.length) % suggestions.items.length);
+  else if (event.key === 'PageDown') chooseSuggestion(suggestions.index + page);
+  else if (event.key === 'PageUp') chooseSuggestion(suggestions.index - page);
+  else if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.isComposing) acceptSuggestion();
+  else if (event.key === 'Escape') { closeSuggestions(); event.stopPropagation(); }
+  else {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Tab'].includes(event.key)) closeSuggestions();
+    return false;
+  }
+  event.preventDefault();
+  return true;
+}
+
+/* Enter in the slide text: in a list item, the next line starts the next item (-, *, +, •; 3. after
+   2., 3) after 2), (iii) after (ii), (c) after (b)), and on an item with nothing written the marker
+   is removed instead, ending the list; any other indented line keeps its indent. Shift+Enter is a
+   plain line break. false leaves Enter to the box. */
+function nextListMarker(marker) {
+  let match;
+  if ((match = marker.match(/^(\d+)([.)])$/))) return `${Number(match[1]) + 1}${match[2]}`;
+  if ((match = marker.match(/^\(((?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))\)$/i))) {
+    const roman = match[1].toLowerCase(), digits = {i: 1, v: 5, x: 10};
+    let total = 0;
+    [...roman].forEach((char, index) => { const here = digits[char], next = digits[roman[index + 1]] || 0; total += here < next ? -here : here; });
+    total++;
+    let text = '';
+    [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].forEach(([size, symbol]) => { while (total >= size) { text += symbol; total -= size; } });
+    return `(${match[1] === match[1].toUpperCase() ? text.toUpperCase() : text})`;
+  }
+  if ((match = marker.match(/^\(([a-y])\)$/i))) return `(${String.fromCharCode(match[1].charCodeAt(0) + 1)})`;
+  return marker;
+}
+function continueLineOnEnter(textarea) {
+  const value = textarea.value, start = textarea.selectionStart, end = textarea.selectionEnd;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const before = value.slice(lineStart, start);
+  if (isCommentLine(before)) return false;
+  const lineBreak = value.indexOf('\n', end);
+  const rest = value.slice(end, lineBreak < 0 ? value.length : lineBreak);
+  const item = before.match(/^([ \t]*)([-*+•]|\d{1,3}[.)]|\((?:[ivx]+|[a-z])\))([ \t]+)(.*)$/i);
+  if (item) {
+    if (!item[4].trim() && !rest.trim()) { replaceEditorText(textarea, '', lineStart, lineBreak < 0 ? value.length : lineBreak); return true; }
+    replaceEditorText(textarea, `\n${item[1]}${nextListMarker(item[2])}${item[3]}`, start, end);
+    return true;
+  }
+  const indent = before.match(/^[ \t]*/)[0];
+  if (!indent || !before.trim()) return false;
+  replaceEditorText(textarea, `\n${indent}`, start, end);
+  return true;
+}
+/* Option+Up/Down (Alt elsewhere) move the current or selected lines; with Shift they copy them above
+   or below. One undo reverses each. */
+function moveEditorLines(textarea, delta) {
+  const value = textarea.value;
+  const {start, end, blockStart, blockEnd} = selectedLineBlock(textarea);
+  const block = value.slice(blockStart, blockEnd);
+  if (delta < 0) {
+    if (!blockStart) return;
+    const aboveStart = blockStart >= 2 ? value.lastIndexOf('\n', blockStart - 2) + 1 : 0;
+    const above = value.slice(aboveStart, blockStart - 1);
+    replaceEditorText(textarea, `${block}\n${above}`, aboveStart, blockEnd);
+    textarea.setSelectionRange(start - above.length - 1, end - above.length - 1);
+  } else {
+    if (blockEnd >= value.length) return;
+    const belowBreak = value.indexOf('\n', blockEnd + 1);
+    const belowEnd = belowBreak < 0 ? value.length : belowBreak;
+    const below = value.slice(blockEnd + 1, belowEnd);
+    replaceEditorText(textarea, `${below}\n${block}`, blockStart, belowEnd);
+    textarea.setSelectionRange(start + below.length + 1, end + below.length + 1);
+  }
+}
+function copyEditorLines(textarea, down) {
+  const {start, end, blockStart, blockEnd} = selectedLineBlock(textarea);
+  const block = textarea.value.slice(blockStart, blockEnd);
+  replaceEditorText(textarea, `${block}\n${block}`, blockStart, blockEnd);
+  const shift = down ? block.length + 1 : 0;
+  textarea.setSelectionRange(start + shift, end + shift);
+}
+/* Typing $ * _ [ or ( with text selected (on one line) wraps it, as in a code editor: *word*, $x$,
+   [text], (text). The selection stays on the text, so a second * makes it bold. */
+const WRAP_KEYS = {'$': ['$', '$'], '*': ['*', '*'], '_': ['_', '_'], '[': ['[', ']'], '(': ['(', ')']};
+function wrapSelectionOnKey(event) {
+  const textarea = event.currentTarget, pair = WRAP_KEYS[event.key];
+  /* Option (AltGr) may be how the layout types the character, as [ on a Spanish Mac keyboard. */
+  if (!pair || event.metaKey || (event.ctrlKey && !event.altKey) || event.isComposing) return false;
+  const {selectionStart: start, selectionEnd: end, value} = textarea;
+  if (start === end || value.slice(start, end).includes('\n')) return false;
+  event.preventDefault();
+  wrapSelection(pair[0], pair[1]);
+  return true;
+}
+
+/* Go to slide (g, or Cmd+G / Ctrl+G also while typing): a list of the slides to pick by number, title
+   or ID. In the editor it lists hidden slides too; presenting, only the shown ones. */
+let gotoReturnFocus = null, gotoIndex = 0;
+function gotoMatches() {
+  const query = $('goto-input').value.trim().toLowerCase();
+  return state.deck.slides
+    .map((slide, index) => ({slide, index, title: slideTitleText(slide)}))
+    .filter(({slide}) => state.editMode || !slide.hidden)
+    .map(item => {
+      const title = item.title.toLowerCase(), id = item.slide.id.toLowerCase();
+      const rank = !query ? 0 : String(item.index + 1) === query ? 0 : title.startsWith(query) || id.startsWith(query) ? 1 : title.includes(query) || id.includes(query) ? 2 : -1;
+      return {...item, rank};
+    })
+    .filter(item => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+}
+function renderGotoList() {
+  const matches = gotoMatches();
+  const query = $('goto-input').value.trim();
+  if (!query) gotoIndex = Math.max(0, matches.findIndex(item => item.slide.id === state.currentSlideId));
+  gotoIndex = Math.max(0, Math.min(matches.length - 1, gotoIndex));
+  $('goto-list').replaceChildren(...matches.map((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'goto-row';
+    row.id = `goto-${index}`;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(index === gotoIndex));
+    row.dataset.slideId = item.slide.id;
+    if (item.slide.id === state.currentSlideId) row.classList.add('current');
+    const number = document.createElement('span'); number.className = 'goto-number'; number.textContent = String(item.index + 1);
+    const title = document.createElement('span'); title.className = 'goto-title'; title.textContent = item.title || 'Untitled';
+    const id = document.createElement('span'); id.className = 'goto-id'; id.textContent = `${item.slide.hidden ? 'hidden · ' : ''}${item.slide.id}`;
+    row.append(number, title, id);
+    return row;
+  }));
+  const chosen = $('goto-list').children[gotoIndex];
+  chosen?.scrollIntoView({block: 'nearest'});
+  if (chosen) $('goto-input').setAttribute('aria-activedescendant', chosen.id); else $('goto-input').removeAttribute('aria-activedescendant');
+}
+function openGotoSlide() {
+  if (!state.deck || $('goto-modal').classList.contains('open')) return;
+  closeSuggestions();
+  gotoReturnFocus = document.activeElement;
+  $('goto-input').value = '';
+  renderGotoList();
+  openModal('goto-modal');
+  $('goto-input').focus();
+}
+function closeGotoSlide() {
+  closeModal('goto-modal');
+  const back = gotoReturnFocus;
+  gotoReturnFocus = null;
+  if (back?.isConnected && back.offsetParent !== null) back.focus();
+}
+function gotoChosenSlide(id) {
+  const back = gotoReturnFocus;
+  closeGotoSlide();
+  if (!id || !state.deck.slides.some(slide => slide.id === id)) return;
+  if (document.activeElement === $('editor-slide-id')) $('editor-slide-id').blur();
+  selectSlide(id, {commit: state.editMode, step: 0});
+  if (state.editMode && back === $('body-editor')) $('body-editor').focus();
+}
+function setupGotoSlide() {
+  const input = $('goto-input');
+  input.addEventListener('input', () => { gotoIndex = 0; renderGotoList(); });
+  input.addEventListener('keydown', event => {
+    const count = $('goto-list').children.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (count) { gotoIndex = (gotoIndex + (event.key === 'ArrowDown' ? 1 : -1) + count) % count; renderGotoList(); }
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      gotoChosenSlide($('goto-list').children[gotoIndex]?.dataset.slideId);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeGotoSlide();
+    }
+  });
+  $('goto-list').addEventListener('mousedown', event => event.preventDefault());
+  $('goto-list').addEventListener('click', event => gotoChosenSlide(event.target.closest('.goto-row')?.dataset.slideId));
+  $('goto-modal').addEventListener('mousedown', event => { if (event.target === event.currentTarget) { event.preventDefault(); closeGotoSlide(); } });
 }
 function setNotesTab(tab) {
   state.activeNotesTab = tab;
@@ -12829,12 +13361,39 @@ function setupEvents() {
   $('speaker-editor').addEventListener('blur', () => debouncedCommit.flush());
   $('print-editor').addEventListener('blur', () => debouncedCommit.flush());
   $('body-editor').addEventListener('keydown', event => {
+    if (suggestionKey(event)) return;
+    const textarea = event.currentTarget;
+    /* Ctrl+Space (as in VS Code) lists the suggestions for the cursor's place; on Apple systems so
+       does Option+Space, which VS Code's integrated browser always leaves to the page. */
+    const ctrlSpace = event.ctrlKey && !event.metaKey && !event.altKey;
+    const optionSpace = IS_APPLE && event.altKey && !event.ctrlKey && !event.metaKey;
+    if ((ctrlSpace || optionSpace) && !event.shiftKey && (event.code === 'Space' || event.key === ' ')) {
+      event.preventDefault();
+      updateSuggestions(true);
+      return;
+    }
     const bold = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b';
     if (bold) {
       event.preventDefault();
       wrapSelection('**');
       return;
     }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'i') {
+      event.preventDefault();
+      wrapSelection('*');
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      if (event.shiftKey) copyEditorLines(textarea, event.key === 'ArrowDown');
+      else moveEditorLines(textarea, event.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && continueLineOnEnter(textarea)) {
+      event.preventDefault();
+      return;
+    }
+    if (wrapSelectionOnKey(event)) return;
     /* Cmd/Ctrl+/ (event.key, so a layout that types / with Shift works too; Cmd+? is left alone). */
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === '/') {
       event.preventDefault();
@@ -12848,6 +13407,22 @@ function setupEvents() {
     }
     expandSingleLetterShortcut(event);
   });
+  /* The suggestions open for typed text only (not pastes, undo or the editor's own insertions) and
+     follow the cursor while open; a click, leaving the box or scrolling the cursor away closes them. */
+  $('body-editor').addEventListener('input', event => {
+    if (editorInserting || event.isComposing) return;
+    if (suggestions.open) updateSuggestions(false);
+    else if (event.inputType === 'insertText' && editorPrefs.readPrefs().suggest) updateSuggestions(false);
+  });
+  $('body-editor').addEventListener('blur', closeSuggestions);
+  $('body-editor').addEventListener('mousedown', closeSuggestions);
+  $('body-editor').addEventListener('scroll', placeSuggestions);
+  $('suggestions').addEventListener('mousedown', event => event.preventDefault());
+  $('suggestions').addEventListener('click', event => {
+    const row = event.target.closest('.suggestion');
+    if (row) acceptSuggestion(Number(row.dataset.index));
+  });
+  setupGotoSlide();
   /* Cmd+click (Ctrl+click) on a slide link in the text opens that slide, as a link is followed in a code
      editor; a plain click only places the cursor. */
   $('body-editor').addEventListener('click', event => {
@@ -13073,6 +13648,7 @@ function setupEvents() {
         else toggleEdit();
         return;
       }
+      if (commandKey === 'g' && !event.shiftKey) { event.preventDefault(); openGotoSlide(); return; }
       if (commandKey === 's' && !event.shiftKey) { event.preventDefault(); saveDeck(); return; }
       if (commandKey === 's' && event.shiftKey) { event.preventDefault(); downloadPortableDeck(); return; }
       if (commandKey === 'p') { event.preventDefault(); preparePrint(false); return; }
@@ -13080,6 +13656,22 @@ function setupEvents() {
     /* Cmd+Option+Up/Down (Ctrl+Alt elsewhere): previous/next slide in the editor, also while typing, as the
        arrows of the slide-ID bar do (hidden slides included, no reveal steps). A slide ID being typed is
        applied first, as leaving its field would. */
+    /* Cmd+Option+N (Ctrl+Alt+N) adds a slide after this one, with its title selected to type over;
+       with Shift it duplicates this slide. The letter is read from the key's place on a Mac, where
+       Option+N types a dead key, and from the character elsewhere, where Ctrl+Alt is AltGr on some
+       layouts and may type a letter of its own. */
+    const newSlideKey = IS_APPLE ? event.code === 'KeyN' : event.key.toLowerCase() === 'n';
+    if (event.altKey && commandModifier(event) && newSlideKey && state.editMode && !modal) {
+      event.preventDefault();
+      closeSuggestions();
+      if (document.activeElement === $('editor-slide-id')) $('editor-slide-id').blur();
+      if (event.shiftKey) duplicateSlide(); else addSlideAfter();
+      const textarea = $('body-editor'), title = textarea.value.indexOf('New slide');
+      textarea.focus();
+      if (!event.shiftKey && title >= 0) textarea.setSelectionRange(title, title + 'New slide'.length);
+      else textarea.setSelectionRange(0, 0);
+      return;
+    }
     const slideKeys = event.altKey && !event.shiftKey && commandModifier(event);
     if (slideKeys && state.editMode && !modal && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
@@ -13090,7 +13682,9 @@ function setupEvents() {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (modal || inEditorField) return;
     const key = event.key.toLowerCase();
-    if (key === 'e') { event.preventDefault(); toggleEdit(); }
+    if (event.key === '?') { event.preventDefault(); openModal('help-modal'); $('help-keyboard').scrollIntoView({block: 'start'}); }
+    else if (key === 'g') { event.preventDefault(); openGotoSlide(); }
+    else if (key === 'e') { event.preventDefault(); toggleEdit(); }
     else if (key === 'f') { event.preventDefault(); toggleFullscreen(); }
     else if (key === 's') { event.preventDefault(); openSpeaker(); }
     else if (key === 'p' && event.shiftKey) { event.preventDefault(); preparePrint(false, {expandReveals:true}); }
@@ -13182,6 +13776,7 @@ function syncEditorSettings(prefs = editorPrefs.readPrefs()) {
   $('editor-highlight').checked = prefs.highlight;
   $('editor-click-advance').checked = prefs.clickAdvance;
   $('editor-tab-indents').checked = prefs.tabIndents;
+  $('editor-suggest').checked = prefs.suggest;
   $('toggle-notes').setAttribute('aria-pressed', String(prefs.notes));
   $('editor-preview-mode').value = prefs.preview;
   $('toggle-preview').setAttribute('aria-pressed', String(prefs.preview !== 'off'));
@@ -13197,6 +13792,7 @@ function setupEditorSettings() {
   $('editor-highlight').addEventListener('change', event => updateEditorPrefs({highlight: event.target.checked}));
   $('editor-click-advance').addEventListener('change', event => updateEditorPrefs({clickAdvance: event.target.checked}));
   $('editor-tab-indents').addEventListener('change', event => updateEditorPrefs({tabIndents: event.target.checked}));
+  $('editor-suggest').addEventListener('change', event => { updateEditorPrefs({suggest: event.target.checked}); if (!event.target.checked) closeSuggestions(); });
   $('toggle-notes').addEventListener('click', () => updateEditorPrefs({notes: !editorPrefs.readPrefs().notes}));
   $('editor-preview-mode').addEventListener('change', event => updateEditorPrefs(event.target.value === 'off' ? {preview: 'off'} : {preview: event.target.value, previewLayout: event.target.value}));
   $('toggle-preview').addEventListener('click', () => {
