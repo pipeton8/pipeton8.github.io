@@ -448,6 +448,14 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .slide-frame .slide-title .ms-button-link { font-size: calc(var(--u) * .8 * var(--button-scale, 1)); vertical-align: .2em; }
 .slide-frame .ms-button-right { float: right; margin-left: .5em; }
 .slide-frame .ms-button-left { float: left; margin-right: .5em; }
+/* \backbutton: a back arrow before the label, drawn in the label's colour rather than typed, so it
+   looks the same in every theme's font. */
+.slide-frame .ms-button-back::before {
+  content: ''; display: inline-block; width: .85em; height: .85em; margin: 0 .3em 0 -.1em; vertical-align: -.1em;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 
 .block-list {
   margin: calc(var(--u) * .15) 0;
@@ -5304,7 +5312,14 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 }
 .suggestion { display: flex; align-items: baseline; gap: .6rem; padding: .22rem .6rem; cursor: pointer; white-space: nowrap; }
 .suggestion:hover { background: var(--ui-subtle); }
-.suggestion[aria-selected="true"] { background: var(--ui-tab); color: var(--ui-tab-active-text); }
+/* The suggestion Enter or Tab takes: tinted with the editor theme's highlight colour and outlined in
+   it, so it stands out from the other rows and from the one under the mouse in every editor theme. */
+.suggestion[aria-selected="true"] {
+  background: var(--ui-tab);
+  background: color-mix(in srgb, var(--ui-highlight) 20%, var(--ui-surface));
+  box-shadow: inset 0 0 0 1px var(--ui-highlight);
+  color: var(--ui-tab-active-text);
+}
 .suggestion-label { font-family: var(--ui-mono); font-weight: 600; }
 .suggestion-notice { padding: .22rem .6rem; color: var(--ui-muted); white-space: nowrap; }
 .suggestion-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-muted); }
@@ -5770,7 +5785,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 488402b33b0a by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 1e512ed7c3d0 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -6093,7 +6108,7 @@ End</pre>
       <section>
         <h3>Inline and reveals</h3>
         <pre>**bold**  *italic*  ***both***
-\button[Next](#slide-id)  \button(right)[Back](#id)
+\button[Next](#slide-id)  \backbutton(right)[Back](#id)
 [coloured text]{blue}  [text]{#1f8a1c}
 [text](https://example.com)
 [go to slide](#slide-id)
@@ -8068,9 +8083,11 @@ function maskInlineLinksAndUrls(text) {
   while (i < source.length) {
     /* \button[Label](#id) or \button(right)[Label](url): a link drawn as a button. Options in
        parentheses as for directives: right or align=right floats it to the right, left to the left;
-       size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's). */
-    if (source[i] === '\\' && /^\\button(?![A-Za-z])/i.test(source.slice(i, i + 8))) {
-      let j = i + 7, align = '', scale = '';
+       size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's).
+       \backbutton is the same button with a back arrow before its label. */
+    const command = source[i] === '\\' ? /^\\(back)?button(?![A-Za-z])/i.exec(source.slice(i, i + 12)) : null;
+    if (command) {
+      let j = i + command[0].length, align = '', scale = '';
       if (source[j] === '(') {
         const close = source.indexOf(')', j);
         if (close > j) {
@@ -8084,7 +8101,7 @@ function maskInlineLinksAndUrls(text) {
       }
       const link = source[j] === '[' ? parseInlineLink(source, j) : null;
       if (link) {
-        const classes = `ms-button-link${align ? ` ms-button-${align}` : ''}`;
+        const classes = `ms-button-link${command[1] ? ' ms-button-back' : ''}${align ? ` ms-button-${align}` : ''}`;
         const style = scale ? ` style="--button-scale: ${scale}"` : '';
         const safeLabel = formatInlineEmphasis(escapeHtml(link.label));
         if (link.url.startsWith('#')) {
@@ -11377,6 +11394,7 @@ window.ModernSlidesAPI = {
   },
   schema: DECK_SCHEMA,
   selfTest: runRoundTripSelfTest,
+  highlightSelfTest: () => runHighlightSelfTest(),
   layoutSelfTest: themes => runOnlyLayoutSelfTest(themes)
 };
 
@@ -13104,14 +13122,14 @@ function replaceEditorText(textarea, text, start, end) {
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform || '');
 const commandModifier = event => IS_APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 /* The slide a link in the text points to, when the position is inside it: [text](#slide-id) or
-   \button(...)[text](#slide-id), or for a citation (\citet{key}, [text](cite:key)) the References
+   \button(...)[text](#slide-id) (or \backbutton), or for a citation (\citet{key}, [text](cite:key)) the References
    slide that lists its entry (the key under the position, else the first). '' when there is none. */
 function slideLinkAt(text, position) {
   const lineStart = text.lastIndexOf('\n', position - 1) + 1;
   const lineBreak = text.indexOf('\n', position);
   const line = text.slice(lineStart, lineBreak < 0 ? text.length : lineBreak);
   const at = position - lineStart;
-  for (const match of line.matchAll(/(?:\\button(?:\([^)\n]*\))?)?\[[^\]\n]*\]\(#([^)\s]+)\)/g)) {
+  for (const match of line.matchAll(/(?:\\(?:back)?button(?:\([^)\n]*\))?)?\[[^\]\n]*\]\(#([^)\s]+)\)/g)) {
     if (at >= match.index && at <= match.index + match[0].length) return match[1];
   }
   const inside = match => at >= match.index && at <= match.index + match[0].length;
@@ -13289,6 +13307,7 @@ const DIRECTIVE_ARGS = {
   break: [ARG_STEP, ARG_ONLY], rule: [ARG_STEP, ARG_ONLY],
   button: [['right', 'float to the right'], ['left', 'float to the left'], ['size=', 'scale; 1 is the normal size']]
 };
+DIRECTIVE_ARGS.backbutton = DIRECTIVE_ARGS.button;
 /* Values worth suggesting (a default is left out: it need not be written). */
 const ARG_VALUES = {align: ['left', 'center', 'right'], valign: ['top', 'bottom'], fit: ['cover'], header: ['0', '2'], headercol: ['1'], 'references.size': ['big', 'normal', 'tiny']};
 const COLOUR_SUGGESTIONS = [['accent', 'the theme accent'], ['muted', 'the theme muted colour'], ['text', 'the theme text colour'],
@@ -13321,7 +13340,7 @@ function suggestionContext(textarea, manual) {
   if ((match = before.match(/\]\(cite:([^)\s]*)$/))) return {kind: 'cite', ...range(match[1], /^[^)\s]*/), closer: ')'};
   if ((match = before.match(/\]\(#([A-Za-z0-9_-]*)$/))) return {kind: 'slide', ...range(match[1], /^[A-Za-z0-9_-]*/), closer: ')'};
   if ((match = before.match(/\]\{([#A-Za-z0-9]*)$/))) return {kind: 'colour', ...range(match[1], /^[#A-Za-z0-9]*/), closer: '}'};
-  let args = before.match(/\\(button)\(([^)]*)$/);
+  let args = before.match(/\\((?:back)?button)\(([^)]*)$/);
   if (!args && (match = before.match(/^\s*([A-Za-z][A-Za-z0-9]*)\(([^)]*)$/)) && DIRECTIVES.has(match[1].toLowerCase())) args = match;
   if (args) {
     const name = args[1].toLowerCase();
@@ -13357,7 +13376,7 @@ function suggestionRank(label, typed, description = '') {
 function slideTitleText(slide) {
   /* Buttons (often a Back link) are not part of the title; colour spans keep their text. */
   const title = hideComments(slide?.blocks?.find(block => block.type === 'title')?.content || '');
-  return plainTextFromMarkup(title.replace(/\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)/gi, '').replace(/\[([^\]\n]*)\]\{[^{}\n]*\}/g, '$1')).replace(/\s+/g, ' ');
+  return plainTextFromMarkup(title.replace(/\\(?:back)?button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)/gi, '').replace(/\[([^\]\n]*)\]\{[^{}\n]*\}/g, '$1')).replace(/\s+/g, ' ');
 }
 function suggestionItems(context) {
   let items = [];
@@ -14471,7 +14490,7 @@ const HIGHLIGHT_DIRECTIVES = new Set([...DIRECTIVES, 'speakernote', 'printnote']
 const hlSpan = (kind, text) => text ? `<span class="hl-${kind}">${escapeHtml(text)}</span>` : '';
 /* Inline markup: math, escapes, [text]{color}, links and citations, bold/italic, bare URLs. Colours only, never a
    change of weight or style, so the coloured copy keeps the text box's exact layout. */
-const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[([^\[\]\n]*)\]\{([^{}\n]*)\}|(\\button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\)|\\(?:[Cc]ite[a-z]*|nocite)\*?(?:\[[^\[\]\n]*\]){0,2}\{[^{}\n]*\})|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
+const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[([^\[\]\n]*)\]\{([^{}\n]*)\}|(\\(?:back)?button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\)|\\(?:[Cc]ite[a-z]*|nocite)\*?(?:\[[^\[\]\n]*\]){0,2}\{[^{}\n]*\})|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
 function highlightInline(text) {
   let out = '', last = 0;
   for (const match of String(text).matchAll(HIGHLIGHT_INLINE)) {
@@ -14503,7 +14522,7 @@ function highlightSlideText(text) {
   let inCode = false, inTable = false;
   const math = multilineMath(source.map(line => {
     if (inCode || inTable) { if (/^\s*End\s*$/.test(line)) inCode = inTable = false; return ''; }
-    const directive = !isCommentLine(line) && line.match(/^\s*(code|table)(?:\([^)\n]*\))?\s*:(.*)$/i);
+    const directive = isCommentLine(line) ? null : line.match(/^\s*(code|table)(?:\([^)\n]*\))?\s*:(.*)$/i);
     if (directive?.[1].toLowerCase() === 'code') { inCode = true; return ''; }
     if (directive && !takeComments(directive[2]).value.trim()) inTable = true;
     return line;
@@ -14543,6 +14562,25 @@ function highlightSlideText(text) {
   });
   /* A trailing newline needs something after it to get a line box of its own, as in the text box. */
   return lines.join('\n') + (String(text ?? '').endsWith('\n') ? ' ' : '');
+}
+/* The coloured copy must hold exactly the text in the box: otherwise the colours drift from the caret,
+   and a throw leaves the copy showing older text. Run at startup, by ModernSlidesAPI.highlightSelfTest
+   and by tools/snapshot.mjs. */
+function runHighlightSelfTest() {
+  const samples = [
+    '// A comment line\nTitle: Main // note\n\n- Item\n  • Sub // tail\n// Last',
+    'Text: $$\nV(s) := \\max_a u(s,a) // not a comment in math\n% a TeX comment\n$$\n// After',
+    'Code:\n  // stays code $$\n  x = 1\nEnd\nTable:\nA | B // note\n// a row comment\nEnd',
+    'Columns:\n  Image: a.png // old\n---\n  Cost \\[a\n  + b\\]\nEnd\n'
+  ];
+  const box = document.createElement('pre'), failures = [];
+  for (const text of samples) {
+    try {
+      box.innerHTML = highlightSlideText(text);
+      if (box.textContent !== text + (text.endsWith('\n') ? ' ' : '')) failures.push({text, shown: box.textContent});
+    } catch (error) { failures.push({text, error: String(error)}); }
+  }
+  return failures.length ? {ok:false, failures} : {ok:true};
 }
 /* [text]{color} in the editor: the text is drawn in its colour, lightened on a dark editor or darkened
    on a light one just until it reads at 4.5:1, so the hue stays recognisable but never vanishes (a
@@ -14692,6 +14730,8 @@ async function initialize() {
   setNotesTab('speaker');
   const selfTest = runRoundTripSelfTest();
   if (!selfTest.ok) console.error('ModernSlides round-trip self-test failed', selfTest);
+  const highlightTest = runHighlightSelfTest();
+  if (!highlightTest.ok) console.error('ModernSlides editor-colour self-test failed', highlightTest);
   const params = new URLSearchParams(location.search);
   const query = params.get('deck') || params.get('xml');
   await migrateLegacyRestoreSlot();
