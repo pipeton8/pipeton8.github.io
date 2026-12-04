@@ -448,13 +448,14 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .slide-frame .slide-title .ms-button-link { font-size: calc(var(--u) * .8 * var(--button-scale, 1)); vertical-align: .2em; }
 .slide-frame .ms-button-right { float: right; margin-left: .5em; }
 .slide-frame .ms-button-left { float: left; margin-right: .5em; }
-/* \backbutton: a back arrow before the label, drawn in the label's colour rather than typed, so it
-   looks the same in every theme's font. */
+/* \backbutton: Beamer's return symbol (◂, \beamerreturnbutton) before the label: a filled triangle
+   2 wide and 3 tall, its foot just above the baseline, drawn in the label's colour rather than typed
+   so it looks the same in every theme's font. */
 .slide-frame .ms-button-back::before {
-  content: ''; display: inline-block; width: .85em; height: .85em; margin: 0 .3em 0 -.1em; vertical-align: -.1em;
+  content: ''; display: inline-block; width: .34em; height: .5em; margin-right: .4em; vertical-align: .08em;
   background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
 }
 
 .block-list {
@@ -5785,7 +5786,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 1e512ed7c3d0 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 3a9ec9f295ca by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -8084,7 +8085,7 @@ function maskInlineLinksAndUrls(text) {
     /* \button[Label](#id) or \button(right)[Label](url): a link drawn as a button. Options in
        parentheses as for directives: right or align=right floats it to the right, left to the left;
        size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's).
-       \backbutton is the same button with a back arrow before its label. */
+       \backbutton is the same button with Beamer's return triangle (◂) before its label. */
     const command = source[i] === '\\' ? /^\\(back)?button(?![A-Za-z])/i.exec(source.slice(i, i + 12)) : null;
     if (command) {
       let j = i + command[0].length, align = '', scale = '';
