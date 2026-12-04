@@ -5786,7 +5786,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 3a9ec9f295ca by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 5cc0fcce1163 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -8012,6 +8012,11 @@ function runRoundTripSelfTest() {
   ].filter(([text, want]) => hideComments(text) !== want);
   const image = parseBody('Image: figures/x.png // old version').blocks;
   if (shown.length || image.length !== 2 || image[0].src !== 'figures/x.png' || image[1].content !== '// old version') return {ok:false, comments:shown, image};
+  /* A line break next to displayed math adds no <br> (it would leave an empty line below it); next to
+     inline math it stays. */
+  const breaks = [['A\n$$x$$\nB', 0], ['A\n\\[x\\]\nB', 0], ['A\n$x$\nB', 2], ['A $$x$$ B\nC', 1]]
+    .filter(([text, count]) => (inlineMarkup(text).match(/<br>/g) || []).length !== count);
+  if (breaks.length) return {ok:false, displayBreaks:breaks};
   return {ok:true};
 }
 
@@ -8194,6 +8199,15 @@ function maskColorSpans(text) {
 function inlineMarkup(text, {breaks = false} = {}) {
   /* First remove genuine math expressions from consideration. */
   const math = maskMathSegments(String(text ?? ''));
+  /* Displayed math ($$...$$, \[...\]) is set on lines of its own, so a line break written next to it
+     is a space: kept, the break after it would start the following text with an empty line (a <br>
+     after a block), leaving more room below the equation than above. */
+  const display = new Set(math.tokens.flatMap((value, index) => /^(?:\$\$|\\\[)/.test(value) ? [String(index)] : []));
+  if (display.size) {
+    math.masked = math.masked
+      .replace(/[ \t]*\n[ \t]*(?=(\d+))/g, (gap, index) => display.has(index) ? ' ' : gap)
+      .replace(/((\d+))[ \t]*\n[ \t]*/g, (gap, token, index) => display.has(index) ? `${token} ` : gap);
+  }
 
   /* Every remaining dollar is ordinary text/currency, so make sure
      MathJax sees it as \$ rather than as a math delimiter. */
