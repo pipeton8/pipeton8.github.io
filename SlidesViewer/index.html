@@ -726,17 +726,20 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .theme-singapore .block-sublist li { margin: .22em 0; }
 .theme-singapore .block-sublist li::marker { font-size: .8em; }
 .theme-singapore .block-text.size-small, .theme-singapore .block-list.size-small { color: var(--text); }
-/* \vfill: a frame that is one list (no figure or table) spreads its top-level items over the frame,
-   with equal space above, between and below them, as TeX splits the slack between a [c] frame's
-   centring glue and the \vfill between items. A reference list spreads too, but keeps at least the
+/* \vfill: a frame that is one list (nothing under the title but the list) spreads its top-level
+   items over the frame, with equal space above, between and below them, as TeX splits the slack
+   between a [c] frame's centring glue and the \vfill between items. Any other block (a lead-in
+   line, an equation after the list) keeps the list at its own spacing and the body centred as a
+   whole: spread, the list would take all the slack, pushing the lead-in up against the title and
+   pulling it away from its items. A reference list spreads too, but keeps at least the
    space its entries have unspread (.5em margins, collapsing to .5em between entries), so Fit
    References slides puts as many entries on a slide as without the spread, and the spread shares
    out only the space left. */
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list {
+.theme-singapore .slide-flow:not(:has(> :not(.slide-title, .block-list), > .block-list ~ .block-list)) > .block-list {
   flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 0; margin-bottom: 0;
 }
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-list > li { margin: 0; }
-.theme-singapore .slide-flow:not(:has(> .block-image, > .block-columns, > .block-table, > .block-list ~ .block-list)) > .block-references { row-gap: .5em; padding-top: .5em; padding-bottom: .5em; }
+.theme-singapore .slide-flow:not(:has(> :not(.slide-title, .block-list), > .block-list ~ .block-list)) > .block-list > li { margin: 0; }
+.theme-singapore .slide-flow:not(:has(> :not(.slide-title, .block-list), > .block-list ~ .block-list)) > .block-references { row-gap: .5em; padding-top: .5em; padding-bottom: .5em; }
 .theme-singapore .block-references > li { margin: .5em 0; }
 /* Links: green citations, no underline (hyperref colorlinks). */
 .theme-singapore a { color: var(--accent); text-decoration: none; }
@@ -5786,7 +5789,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 5cc0fcce1163 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides e5a28fa8407d by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
