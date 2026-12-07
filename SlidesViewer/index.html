@@ -729,9 +729,9 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 /* \vfill: a frame that is one list (nothing under the title but the list) spreads its top-level
    items over the frame, with equal space above, between and below them, as TeX splits the slack
    between a [c] frame's centring glue and the \vfill between items. Any other block (a lead-in
-   line, an equation after the list) keeps the list at its own spacing and the body centred as a
-   whole: spread, the list would take all the slack, pushing the lead-in up against the title and
-   pulling it away from its items. A reference list spreads too, but keeps at least the
+   line, an equation after the list) keeps the body centred as a whole: spread, the list would take
+   all the slack, pushing the lead-in up against the title and pulling it away from its items (the
+   gaps grow only a little, by --body-stretch, below). A reference list spreads too, but keeps at least the
    space its entries have unspread (.5em margins, collapsing to .5em between entries), so Fit
    References slides puts as many entries on a slide as without the spread, and the spread shares
    out only the space left. */
@@ -741,6 +741,25 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .theme-singapore .slide-flow:not(:has(> :not(.slide-title, .block-list), > .block-list ~ .block-list)) > .block-list > li { margin: 0; }
 .theme-singapore .slide-flow:not(:has(> :not(.slide-title, .block-list), > .block-list ~ .block-list)) > .block-references { row-gap: .5em; padding-top: .5em; padding-bottom: .5em; }
 .theme-singapore .block-references > li { margin: .5em 0; }
+/* A list beside a lead-in line, an equation or other text takes a share of the slack too: each gap
+   between blocks and between top-level items grows by --body-stretch, an equal share of the slack
+   with the margins above and below the body, which stretchBody() measures; the padding at the foot
+   matches the row gap under the title, so the body stays centred. On such a slide (.body-stretch)
+   the first item's margin above and the last item's below go, and so do the margins of a displayed
+   equation at the edge of a text block, so every gap starts from about the same space and the list
+   does not sit further from a lead-in or an equation than its items from each other. */
+.theme-singapore .slide-flow { row-gap: var(--body-stretch, 0px); padding-bottom: var(--body-stretch, 0px); }
+.theme-singapore .slide-flow > .block-list:not(.block-references) > li + li { margin-top: calc(.55em + var(--body-stretch, 0px)); }
+.theme-singapore.body-stretch .slide-flow > .block-list > li:first-child { margin-top: 0; }
+.theme-singapore.body-stretch .slide-flow > .block-list > li:last-child { margin-bottom: 0; }
+.theme-singapore.body-stretch .block-text > mjx-container.ms-display-last { margin-bottom: 0; }
+.theme-singapore.body-stretch .block-text > mjx-container.ms-display-first { margin-top: 0; }
+/* On any slide, a displayed equation that ends a text block just before a list drops MathJax's
+   margin below it (.7em), and one that opens a block just after a list the margin above it: kept,
+   the list sat about three times as far from the equation as its items from each other (that
+   margin, the blocks' own margins and the first item's). markDisplayEdges() finds the edges. */
+.theme-singapore .block-text:has(+ .block-list) > mjx-container.ms-display-last { margin-bottom: 0; }
+.theme-singapore .block-list + .block-text > mjx-container.ms-display-first { margin-top: 0; }
 /* Links: green citations, no underline (hyperref colorlinks). */
 .theme-singapore a { color: var(--accent); text-decoration: none; }
 /* Beamer buttons; \hfill-ed ones float to the right margin of their line. */
@@ -5789,7 +5808,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides e5a28fa8407d by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 5982f8dfbe75 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -10563,11 +10582,74 @@ function frameOverflow(frame, revealSteps) {
   delete frame.dataset.currentStep;
   return found;
 }
+/* Room for a list beside other blocks (Singapore). A titled slide of text and lists, more than one
+   block (a lone list spreads in CSS), centres its body under the title; the slack would all go above
+   and below it. Instead the gaps between the blocks and between a list's top-level items share it
+   equally with those two margins, so the body stays centred and fills the frame, as \vfill between
+   every block and item would. Such a frame gets the class body-stretch, under which a list's first
+   item drops its margin above and its last item the margin below, and a displayed equation at the
+   edge of a text block its own margin there, so the gap from a lead-in or an equation to the first
+   item is about the gap between items, not that plus the blocks' own margins.
+   The CSS then adds the measured growth (--body-stretch, measured with the class on) as a row gap
+   on the flow, as padding at its foot (matching the gap under the title) and to the space between
+   items. With only blocks, every reveal state must be text and lists, and the smallest growth of
+   the states fits them all. */
+const BODY_STRETCH_THEMES = new Set(['singapore']);
+const BODY_STRETCH_BLOCKS = '.block-text, .block-quote, .block-list:not(.block-references)';
+function stretchBody(frame, revealSteps) {
+  frame.style.removeProperty('--body-stretch');
+  frame.classList.remove('body-stretch');
+  if (![...BODY_STRETCH_THEMES].some(theme => frame.classList.contains(`theme-${theme}`))) return;
+  if (frame.matches('.layout-center, .layout-statement')) return;
+  const flow = frame.querySelector('.slide-flow');
+  /* Sub-pixel boxes: offsetTop and offsetHeight round, and the slack doubles the error. */
+  const scale = frame.getBoundingClientRect().height / frame.offsetHeight || 1;
+  let stretch = Infinity;
+  frame.classList.add('body-stretch');
+  for (const step of revealSteps || [null]) {
+    if (step != null) applyReveal(frame, step);
+    const [title, ...body] = flow.children;
+    const lists = body.filter(block => block.matches('.block-list'));
+    if (!title?.matches('.slide-title') || body.length < 2 || !lists.length || !body.every(block => block.matches(BODY_STRETCH_BLOCKS))) {
+      frame.classList.remove('body-stretch');
+      stretch = 0;
+      break;
+    }
+    const last = body[body.length - 1];
+    /* The space under the last block is its auto margin, half the slack (the other half is above the body). */
+    const slack = 2 * Math.max(0, (flow.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) / scale);
+    const gaps = body.length - 1 + lists.reduce((sum, list) => sum + Math.max(0, list.querySelectorAll(':scope > li').length - 1), 0);
+    stretch = Math.min(stretch, slack / (gaps + 2));
+  }
+  if (revealSteps) {
+    restoreOnlyBlocks(frame);
+    frame.querySelectorAll('.future-step, .past-step').forEach(element => element.classList.remove('future-step', 'past-step'));
+    delete frame.dataset.currentStep;
+  }
+  if (stretch >= .5) frame.style.setProperty('--body-stretch', `${Math.floor(stretch * 100) / 100}px`);
+}
+/* Displayed equations at the edge of a text block (nothing but spaces and line breaks before or
+   after them in it) get ms-display-first and ms-display-last, so a theme can let the space between
+   blocks stand in for the equation's own margin there. CSS cannot tell: :first-child and
+   :last-child skip the text around an equation. */
+function markDisplayEdges(frame) {
+  const blank = node => node.nodeType === Node.COMMENT_NODE || node.nodeName === 'BR' || (node.nodeType === Node.TEXT_NODE && !node.textContent.trim());
+  frame.querySelectorAll('.block-text > mjx-container[display="true"]').forEach(box => {
+    let after = box.nextSibling, before = box.previousSibling;
+    while (after && blank(after)) after = after.nextSibling;
+    while (before && blank(before)) before = before.previousSibling;
+    box.classList.toggle('ms-display-last', !after);
+    box.classList.toggle('ms-display-first', !before);
+  });
+}
 function fitCanonicalFrame(frame) {
   const flow = frame.querySelector('.slide-flow');
   if (!flow) return;
   let fit = 1;
+  frame.style.removeProperty('--body-stretch');
+  frame.classList.remove('body-stretch');
   frame.style.setProperty('--fit', '1');
+  markDisplayEdges(frame);
   sizeMath(frame);
   fitTableColumns(frame);
   let mathFit = fitDisplayMath(frame);
@@ -10580,6 +10662,7 @@ function fitCanonicalFrame(frame) {
     mathFit = fitDisplayMath(frame);
     measure = frameOverflow(frame, revealSteps);
   }
+  if (fit === 1 && !measure.overflow) stretchBody(frame, revealSteps);
   frame.dataset.fit = fit.toFixed(2);
   frame.dataset.mathFit = mathFit.toFixed(2);
   frame.dataset.overflow = measure.overflow ? 'true' : 'false';
