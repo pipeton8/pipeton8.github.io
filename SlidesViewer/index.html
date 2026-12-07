@@ -5294,7 +5294,7 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 /* Syntax colours: the text box is transparent over #body-highlight, a copy of its text with colours
    (highlightSlideText). Both must lay text out identically, so they share every metric here. */
 #body-editor-wrap { position: relative; min-width: 0; min-height: 0; background: var(--ui-editor); }
-#body-editor, #body-highlight, #body-problems, #body-caret-mirror {
+#body-editor, #body-highlight, #body-problems, #body-carets, #body-caret-mirror {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -5316,6 +5316,14 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 /* What the editor's warnings are about, underlined: a copy of the text with transparent letters (scheduleProblemMarks). */
 #body-problems { overflow: hidden; color: transparent; pointer-events: none; }
 #body-problems .problem { text-decoration: underline wavy var(--ui-danger); text-decoration-thickness: 1px; text-decoration-skip-ink: none; text-underline-offset: .25em; }
+/* The extra carets of Option+click (drawExtraCarets): a copy of the text with transparent letters over
+   the box, with a bar at each one, blinking like the box's own caret while the box has the focus. */
+#body-carets { overflow: hidden; color: transparent; pointer-events: none; }
+#body-carets .extra-caret { position: relative; }
+#body-carets .extra-caret::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--ui-text); }
+#body-editor:focus ~ #body-carets .extra-caret::before { animation: extra-caret-blink 1.06s steps(1) infinite; }
+#body-editor:not(:focus) ~ #body-carets .extra-caret::before { opacity: .45; }
+@keyframes extra-caret-blink { 50% { opacity: 0; } }
 /* A copy of the text up to the cursor, laid out like the box, to place the suggestions (placeSuggestions). */
 #body-caret-mirror { overflow: hidden; visibility: hidden; pointer-events: none; }
 #suggestions {
@@ -5808,7 +5816,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 5982f8dfbe75 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 65742bdf5021 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5914,6 +5922,7 @@ window.ModernSlidesEditor = (() => {
           <pre id="body-highlight" aria-hidden="true"></pre>
           <pre id="body-problems" aria-hidden="true"></pre>
           <textarea id="body-editor" spellcheck="true" aria-label="Slide body syntax" aria-autocomplete="list" aria-controls="suggestions" placeholder="Title: New slide&#10;&#10;Text: Write here."></textarea>
+          <pre id="body-carets" aria-hidden="true"></pre>
           <pre id="body-caret-mirror" aria-hidden="true"></pre>
           <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
         </div>
@@ -14793,10 +14802,10 @@ function setupHighlight() {
   /* The app also sets the text from code (switching slides, formatting buttons, undo); route those
      assignments through here so the coloured copy always follows. */
   const native = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-  Object.defineProperty(editor, 'value', {configurable: true, get() { return native.get.call(this); }, set(text) { native.set.call(this, text); scheduleHighlight(); }});
+  Object.defineProperty(editor, 'value', {configurable: true, get() { return native.get.call(this); }, set(text) { native.set.call(this, text); clearExtraCarets(); scheduleHighlight(); }});
   editor.addEventListener('input', scheduleHighlight);
   editor.addEventListener('scroll', () => {
-    for (const copy of [layer, $('body-problems')]) { copy.scrollTop = editor.scrollTop; copy.scrollLeft = editor.scrollLeft; }
+    for (const copy of [layer, $('body-problems'), $('body-carets')]) { copy.scrollTop = editor.scrollTop; copy.scrollLeft = editor.scrollLeft; }
   });
   $('warning-status').addEventListener('click', selectFirstProblem);
   new ResizeObserver(scheduleHighlight).observe(editor);
@@ -14811,6 +14820,156 @@ function setupHighlight() {
   scheduleHighlight();
 }
 
+/* Multiple carets in the slide text, as in a code editor. Option+click (Alt+click) adds a caret where
+   it clicks and keeps the one before (on an extra caret, it removes that caret). Typed characters,
+   Enter, Backspace, Delete and pastes then act at every caret as one change, so one Cmd+Z (Ctrl+Z)
+   undoes it: replaceEditorText writes the whole span from the first caret to the last at once. A
+   paste with as many lines as there are carets puts one line at each. ←, →, ↑, ↓ (by lines of the
+   text, not wrapped lines), Home and End (also Cmd+← / Cmd+→ on Apple systems) move every caret. Esc,
+   a plain click, any other key or command (Tab, Cmd+Z, Cmd+/, ...), an IME or dead key, and any
+   change made some other way return to the one caret first, so those keep their usual meaning. The
+   box's own caret (or selection) is the main one; the others are positions in multiCaret.extra,
+   drawn on #body-carets, a copy of the text laid out like the box. */
+const multiCaret = {extra: [], applying: false};
+function drawExtraCarets() {
+  const editor = $('body-editor'), layer = $('body-carets'), text = editor.value;
+  let html = '', last = 0;
+  for (const at of multiCaret.extra) { html += `${escapeHtml(text.slice(last, at))}<span class="extra-caret"></span>`; last = at; }
+  layer.innerHTML = multiCaret.extra.length ? html + escapeHtml(text.slice(last)) + (text.endsWith('\n') ? ' ' : '') : '';
+  layer.scrollTop = editor.scrollTop;
+  layer.scrollLeft = editor.scrollLeft;
+}
+/* The extra carets, sorted, without repeats or any inside (or at) the main caret or selection. */
+function setExtraCarets(positions) {
+  const editor = $('body-editor'), start = editor.selectionStart, end = editor.selectionEnd, length = editor.value.length;
+  multiCaret.extra = [...new Set(positions)].filter(at => at >= 0 && at <= length && (at < start || at > end)).sort((a, b) => a - b);
+  drawExtraCarets();
+}
+function clearExtraCarets() {
+  if (!multiCaret.extra.length) return;
+  multiCaret.extra = [];
+  drawExtraCarets();
+}
+/* Every caret in text order, as {start, end, main}: the box's selection and the extra carets. */
+function caretRanges(editor) {
+  return [{start: editor.selectionStart, end: editor.selectionEnd, main: true}, ...multiCaret.extra.map(at => ({start: at, end: at, main: false}))]
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+}
+/* Replaces each caret's range [from, to) by its text (edit(caret, index) returns [from, to, text]) as
+   one undoable change, and leaves a caret after each text. Ranges that overlap merge. */
+function editAtCarets(editor, edit) {
+  const value = editor.value, merged = [];
+  caretRanges(editor).forEach((caret, index) => {
+    let [from, to, text] = edit(caret, index);
+    from = Math.max(0, from);
+    to = Math.min(value.length, to);
+    const last = merged.at(-1);
+    if (last && from < last.to) { last.to = Math.max(last.to, to); last.main ||= caret.main; return; }
+    merged.push({from, to, text, main: caret.main});
+  });
+  const spanFrom = merged[0].from, spanTo = merged.at(-1).to;
+  let replacement = '', cursor = spanFrom, delta = 0, main = 0;
+  const carets = merged.map(range => {
+    replacement += value.slice(cursor, range.from) + range.text;
+    cursor = range.to;
+    const at = range.from + delta + range.text.length;
+    delta += range.text.length - (range.to - range.from);
+    if (range.main) main = at;
+    return at;
+  });
+  replacement += value.slice(cursor, spanTo);
+  const scroll = editor.scrollTop;
+  if (replacement !== value.slice(spanFrom, spanTo)) {
+    multiCaret.applying = true;
+    try { replaceEditorText(editor, replacement, spanFrom, spanTo); } finally { multiCaret.applying = false; }
+  }
+  editor.setSelectionRange(main, main);
+  editor.scrollTop = scroll;
+  setExtraCarets(carets);
+}
+/* Moves every caret to place(position, caret), a main selection from the end the key points to. */
+function moveCarets(editor, place, towardStart) {
+  const carets = caretRanges(editor).map(caret => ({at: place(caret.start === caret.end ? caret.start : towardStart ? caret.start : caret.end), main: caret.main}));
+  const main = carets.find(caret => caret.main).at;
+  editor.setSelectionRange(main, main);
+  setExtraCarets(carets.map(caret => caret.at));
+}
+const lineStartAt = (text, at) => text.lastIndexOf('\n', at - 1) + 1;
+const lineEndAt = (text, at) => { const end = text.indexOf('\n', at); return end < 0 ? text.length : end; };
+function multiCaretKey(event) {
+  const editor = event.currentTarget;
+  if (!multiCaret.extra.length || event.defaultPrevented) return;
+  if (['Shift', 'Alt', 'Meta', 'Control', 'CapsLock'].includes(event.key)) return;
+  if (event.isComposing || event.key === 'Dead' || event.key === 'Process') { clearExtraCarets(); return; }
+  const done = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+  const command = event.metaKey || event.ctrlKey, text = editor.value;
+  if (event.key === 'Escape' && !command && !event.altKey) { clearExtraCarets(); done(); return; }
+  /* Copy and paste keep the carets: the paste arrives as a paste event (below). */
+  if (commandModifier(event) && !event.altKey && !event.shiftKey && /^[cv]$/i.test(event.key)) return;
+  if (!event.shiftKey && !event.altKey && (!command || (IS_APPLE && commandModifier(event)))) {
+    const apple = command;   // Cmd+← / Cmd+→: line start and end on Apple systems
+    const moves = {
+      ArrowLeft: apple ? at => lineStartAt(text, at) : at => Math.max(0, at - 1),
+      ArrowRight: apple ? at => lineEndAt(text, at) : at => Math.min(text.length, at + 1),
+      Home: at => lineStartAt(text, at), End: at => lineEndAt(text, at),
+      ArrowUp: !apple && (at => { const start = lineStartAt(text, at); return start ? Math.min(lineStartAt(text, start - 1) + at - start, start - 1) : 0; }),
+      ArrowDown: !apple && (at => { const end = lineEndAt(text, at); return end < text.length ? Math.min(end + 1 + at - lineStartAt(text, at), lineEndAt(text, end + 1)) : text.length; }),
+    };
+    const move = moves[event.key];
+    if (move && (!apple || event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      done();
+      moveCarets(editor, move, event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'Home');
+      return;
+    }
+  }
+  if (!command && !event.altKey && (event.key === 'Backspace' || event.key === 'Delete')) {
+    done();
+    const back = event.key === 'Backspace';
+    editAtCarets(editor, ({start, end}) => start < end ? [start, end, ''] : back ? [start - 1, start, ''] : [start, start + 1, '']);
+    return;
+  }
+  /* Option+Space opens the suggestions on Apple systems (setupEvents): one caret first. */
+  const typed = event.key === 'Enter' && !command && !event.altKey ? '\n'
+    : !command && [...event.key].length === 1 && !(event.altKey && event.code === 'Space') ? event.key : '';
+  if (typed) {
+    done();
+    editAtCarets(editor, ({start, end}) => [start, end, typed]);
+    return;
+  }
+  clearExtraCarets();
+}
+function setupMultiCaret() {
+  const editor = $('body-editor');
+  editor.addEventListener('keydown', multiCaretKey, true);
+  editor.addEventListener('mousedown', event => {
+    if (event.button !== 0) return;
+    if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) { clearExtraCarets(); return; }
+    /* The browser places the caret at the click; after it, the caret from before becomes an extra one. */
+    const focused = document.activeElement === editor, extra = [...multiCaret.extra];
+    const before = {start: editor.selectionStart, end: editor.selectionEnd, caret: editor.selectionDirection === 'backward' ? editor.selectionStart : editor.selectionEnd};
+    document.addEventListener('mouseup', () => setTimeout(() => {
+      if (suggestions.open) closeSuggestions();
+      const clicked = editor.selectionStart === editor.selectionEnd ? editor.selectionStart : -1;
+      if (extra.includes(clicked)) {
+        editor.setSelectionRange(before.start, before.end);
+        setExtraCarets(extra.filter(at => at !== clicked));
+      } else setExtraCarets(focused ? [...extra, before.caret] : extra);
+    }), {once: true, capture: true});
+  });
+  editor.addEventListener('paste', event => {
+    if (!multiCaret.extra.length) return;
+    const data = event.clipboardData;
+    if ([...(data?.items || [])].some(item => item.type.startsWith('image/'))) { clearExtraCarets(); return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const text = (data?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
+    const lines = text.replace(/\n$/, '').split('\n'), count = multiCaret.extra.length + 1;
+    editAtCarets(editor, ({start, end}, index) => [start, end, lines.length === count && count > 1 ? lines[index] : text]);
+  }, true);
+  editor.addEventListener('input', () => { if (!multiCaret.applying) clearExtraCarets(); });
+  ['compositionstart', 'cut', 'drop'].forEach(type => editor.addEventListener(type, clearExtraCarets, true));
+}
+
 async function initialize() {
   populateThemes();
   setupEditorThemes();
@@ -14819,6 +14978,7 @@ async function initialize() {
   setupPreviewResizer();
   setupMenus();
   setupHighlight();
+  setupMultiCaret();
   setupSlideIdField();
   setupEvents();
   setupTableFileRefresh();
