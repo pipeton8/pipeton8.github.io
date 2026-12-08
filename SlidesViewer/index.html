@@ -5557,7 +5557,9 @@ html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-pr
 #editor-preview-slot { width: 100%; height: 100%; background: transparent; }
 /* The reveal step the preview shows, on slides with steps (refreshEditorPreview). */
 #preview-steps { display: flex; align-items: center; gap: .45rem; padding: 0 .15rem; color: var(--ui-muted); font: 600 .78rem/1 var(--ui-font); }
-#preview-steps[hidden] { display: none; }
+/* A slide without steps keeps the bar's room, unseen, so the preview does not move or resize when the
+   next slide has steps. */
+#preview-steps[hidden] { visibility: hidden; }
 #preview-steps button { flex: none; width: 1.7rem; height: 1.5rem; padding: 0; border: 1px solid var(--ui-line); border-radius: .2rem; background: var(--ui-surface); color: var(--ui-text); display: inline-grid; place-items: center; font-size: .7rem; }
 #preview-steps button:hover:not(:disabled) { border-color: var(--ui-hover-line); }
 #preview-steps button:disabled { opacity: .35; cursor: default; }
@@ -5844,7 +5846,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides ecda4253bb34 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 41a2803226db by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
