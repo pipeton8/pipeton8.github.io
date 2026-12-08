@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'modernslides-shell-e0b9c835fce4';
+const CACHE_VERSION = 'modernslides-shell-9f5c63d81f25';
 const RUNTIME_CACHE = 'modernslides-runtime-v1';
 const APP_SHELL = [
   './index.html',

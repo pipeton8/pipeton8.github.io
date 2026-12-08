@@ -5286,6 +5286,12 @@ html[data-notes="hidden"] #notes-pane { display: none; }
 #editor-slide-bar .slide-nav button { width: 1.7rem; height: 1.5rem; padding: 0; border: 1px solid var(--ui-bar-line); border-radius: .2rem; background: transparent; color: var(--ui-bar-strong); display: inline-grid; place-items: center; font-size: .7rem; }
 #editor-slide-bar .slide-nav button:hover:not(:disabled) { border-color: var(--ui-bar-strong); }
 #editor-slide-bar .slide-nav button:disabled { opacity: .35; cursor: default; }
+/* The thumbnails switch: a window with its left pane filled while the thumbnails show (no icon font needed). */
+#toggle-rail { flex: none; width: 1.7rem; height: 1.5rem; margin-left: -.35rem; padding: 0; border: 1px solid var(--ui-bar-line); border-radius: .2rem; background: transparent; color: var(--ui-bar-strong); display: inline-grid; place-items: center; cursor: pointer; }
+#toggle-rail:hover { border-color: var(--ui-bar-strong); }
+#toggle-rail svg { width: 1rem; height: 1rem; }
+#toggle-rail .rail-pane { fill: currentColor; opacity: .55; }
+#toggle-rail[aria-pressed="false"] .rail-pane { opacity: 0; }
 #editor-slide-position { min-width: 4.5ch; text-align: center; color: var(--ui-bar-text); font-weight: 600; }
 #editor-slide-id:hover { border-color: var(--ui-bar-line); border-style: dashed; }
 #editor-slide-id:focus { border-color: var(--ui-focus); border-style: solid; background: var(--ui-editor); color: var(--ui-text); outline: 0; }
@@ -5835,7 +5841,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 23595baab817 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 8796739b5312 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5935,7 +5941,7 @@ window.ModernSlidesEditor = (() => {
   <main id="editor-main">
     <div id="workspace">
       <section id="author-pane">
-        <div id="editor-slide-bar"><label for="editor-slide-id">Slide ID</label><input id="editor-slide-id" type="text" spellcheck="false" autocomplete="off" title="Slide ID: type a new one and press Enter to rename the slide; links to it are updated" aria-label="Slide ID"><span class="slide-nav"><button id="editor-prev-slide" type="button" title="Previous slide (Cmd+Option+↑, Ctrl+Alt+↑)" aria-label="Previous slide" aria-keyshortcuts="Meta+Alt+ArrowUp Control+Alt+ArrowUp"><i class="fa-solid fa-chevron-left"></i></button><span id="editor-slide-position" aria-live="polite"></span><button id="editor-next-slide" type="button" title="Next slide (Cmd+Option+↓, Ctrl+Alt+↓)" aria-label="Next slide" aria-keyshortcuts="Meta+Alt+ArrowDown Control+Alt+ArrowDown"><i class="fa-solid fa-chevron-right"></i></button></span></div>
+        <div id="editor-slide-bar"><button id="toggle-rail" type="button" title="Show or hide the slide thumbnails (Ctrl+Cmd+S, Ctrl+Alt+S)" aria-label="Slide thumbnails" aria-pressed="true" aria-keyshortcuts="Control+Meta+S Control+Alt+S"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="rail-pane" x="2" y="3" width="4" height="10"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor"/><path d="M6.5 2.5v11" stroke="currentColor"/></svg></button><label for="editor-slide-id">Slide ID</label><input id="editor-slide-id" type="text" spellcheck="false" autocomplete="off" title="Slide ID: type a new one and press Enter to rename the slide; links to it are updated" aria-label="Slide ID"><span class="slide-nav"><button id="editor-prev-slide" type="button" title="Previous slide (Cmd+Option+↑, Ctrl+Alt+↑)" aria-label="Previous slide" aria-keyshortcuts="Meta+Alt+ArrowUp Control+Alt+ArrowUp"><i class="fa-solid fa-chevron-left"></i></button><span id="editor-slide-position" aria-live="polite"></span><button id="editor-next-slide" type="button" title="Next slide (Cmd+Option+↓, Ctrl+Alt+↓)" aria-label="Next slide" aria-keyshortcuts="Meta+Alt+ArrowDown Control+Alt+ArrowDown"><i class="fa-solid fa-chevron-right"></i></button></span></div>
         <div id="edit-split">
         <div id="body-editor-wrap">
           <pre id="body-highlight" aria-hidden="true"></pre>
@@ -6231,6 +6237,8 @@ Cmd+Option+Shift+↑ ↓  show another
     Option+click its thumbnail);
     Esc: back to yours;
     Cmd+Option+Enter: edit it
+Ctrl+Cmd+S  show / hide the slide
+    thumbnails (Ctrl+Alt+S)
 
 In the slide text:
 Ctrl+Space  suggestions (they also
@@ -14471,6 +14479,15 @@ function setupEvents() {
       if (state.editMode) { toggleEdit(false); event.preventDefault(); }
       return;
     }
+    /* Ctrl+Cmd+S (Ctrl+Alt+S elsewhere), the Finder's Show/Hide Sidebar key: show or hide the slide
+       thumbnails, also while typing. Matched by the character typed, so a layout whose AltGr+S types a
+       letter (Ctrl+Alt on Windows) keeps it. */
+    if (state.editMode && !modal && (event.key || '').toLowerCase() === 's' && !event.shiftKey
+        && (IS_APPLE ? event.ctrlKey && event.metaKey && !event.altKey : event.ctrlKey && event.altKey && !event.metaKey)) {
+      event.preventDefault();
+      toggleThumbnails();
+      return;
+    }
     const command = event.ctrlKey || event.metaKey;
     if (command && !event.altKey && !modal) {
       const commandKey = event.key.toLowerCase();
@@ -14622,6 +14639,9 @@ function updateEditorPrefs(change) {
   scheduleHighlight();
   refreshEditorPreview();
 }
+/* Show or hide the slide thumbnails (the button by the slide ID, Ctrl+Cmd+S, Enter on the divider); they
+   come back at the width they had. */
+function toggleThumbnails() { updateEditorPrefs({rail: !editorPrefs.readPrefs().rail}); }
 function syncEditorSettings(prefs = editorPrefs.readPrefs()) {
   $('editor-text-size').value = prefs.textSize;
   $('editor-text-size-value').textContent = `${prefs.textSize}px`;
@@ -14629,6 +14649,7 @@ function syncEditorSettings(prefs = editorPrefs.readPrefs()) {
   $('editor-ui-scale-value').textContent = `${prefs.uiScale}%`;
   $('editor-show-notes').checked = prefs.notes;
   $('editor-show-rail').checked = prefs.rail;
+  $('toggle-rail').setAttribute('aria-pressed', String(prefs.rail));
   $('editor-highlight').checked = prefs.highlight;
   $('editor-click-advance').checked = prefs.clickAdvance;
   $('editor-tab-indents').checked = prefs.tabIndents;
@@ -14645,6 +14666,7 @@ function setupEditorSettings() {
   $('editor-ui-scale').addEventListener('input', event => updateEditorPrefs({uiScale: Number(event.target.value)}));
   $('editor-show-notes').addEventListener('change', event => updateEditorPrefs({notes: event.target.checked}));
   $('editor-show-rail').addEventListener('change', event => updateEditorPrefs({rail: event.target.checked}));
+  $('toggle-rail').addEventListener('click', toggleThumbnails);
   $('editor-highlight').addEventListener('change', event => updateEditorPrefs({highlight: event.target.checked}));
   $('editor-click-advance').addEventListener('change', event => updateEditorPrefs({clickAdvance: event.target.checked}));
   $('editor-tab-indents').addEventListener('change', event => updateEditorPrefs({tabIndents: event.target.checked}));
@@ -14701,7 +14723,7 @@ function setupRailResizer() {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Enter') return;
     event.preventDefault(); event.stopPropagation();
     const prefs = editorPrefs.readPrefs();
-    if (event.key === 'Enter') return updateEditorPrefs({rail: !prefs.rail});
+    if (event.key === 'Enter') return toggleThumbnails();
     const width = (prefs.rail ? prefs.railWidth : 0) + (event.key === 'ArrowRight' ? 32 : -32);
     updateEditorPrefs(width < RAIL_MIN ? {rail: false} : {rail: true, railWidth: Math.min(maxWidth(), width)});
   });
