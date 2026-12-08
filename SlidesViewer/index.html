@@ -5844,7 +5844,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 6fc1038cd011 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides ecda4253bb34 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -7537,7 +7537,8 @@ function decodeStructuredTableCell(value) {
 }
 /* One row of a Table block: cells split on | outside math (\| is a literal pipe). In any table a cell
    holding only < joins the cell to its left (a column span; \< is a literal <), and <br> in a cell
-   breaks its line; the renderer does both. */
+   breaks its line; the renderer does both. A span is centred unless one of its < cells carries a
+   letter: <l left, <r right, <c centred. */
 function parseTableRow(line) {
   /* A comment at the end of the row (commentColumns) runs to the end of the line, so it stays, pipes
      included, in the row's last cell, where displaySlide hides it. */
@@ -7550,7 +7551,24 @@ function parseTableRow(line) {
   }
   return cells;
 }
-const isTableSpanCell = cell => typeof cell === 'string' && cell.trim() === '<';
+const isTableSpanCell = cell => typeof cell === 'string' && /^<[lcr]?$/.test(cell.trim());
+/* The alignment letter of a span cell (<l, <c, <r), or '' for a bare <. */
+const tableSpanLetter = cell => isTableSpanCell(cell) ? cell.trim().slice(1) : '';
+/* The alignments a table's spans set, by row: each span (a cell and the < cells after it) with the
+   letters its < cells carry. The first letter wins; lintSlide warns when a span has two different ones. */
+function tableSpanConflicts(rows) {
+  const conflicts = [];
+  rows.forEach(row => {
+    let letters = null;
+    const close = () => { if (letters && new Set(letters).size > 1) conflicts.push(letters); letters = null; };
+    row.forEach((cell, index) => {
+      if (index && isTableSpanCell(cell)) { const letter = tableSpanLetter(cell); if (letter) (letters ||= []).push(letter); }
+      else close();
+    });
+    close();
+  });
+  return conflicts;
+}
 /* The rows of a table read from a file (Table(...): path), by the file's extension:
    - .csv / .tsv: delimited; a quoted field may hold the delimiter, doubled quotes, and line breaks,
      which become <br>; the ="..." guard some exporters write for Excel is removed;
@@ -8078,7 +8096,7 @@ function runRoundTripSelfTest() {
       ]},
       {type:'table',widths:[2,1],headerRows:1,headerCols:1,columnAlign:['l','r'],align:'center',step:2,rows:[
         ['Name','Value'],['// Old | 1'],['\\// literal','2'],['A',{blocks:[{type:'text',size:'tiny',content:'Rich **cell**',step:0}]}],
-        ['Spans','<'],['Two<br>lines','\\<'],['Noted','3 // a note | with a pipe']
+        ['Spans','<'],['Left span','<l'],['Two<br>lines','\\<'],['Noted','3 // a note | with a pipe']
       ]},
       {type:'table',src:'tables/results.csv',widths:[2,1,1],headerRows:2,headerCols:0,columnAlign:['l','r','r'],step:1,rows:[]},
       {type:'references',size:'small',count:6,step:1},
@@ -9237,7 +9255,13 @@ function lintSlide(deckSlide) {
     if (block.type === 'table') {
       const columns = Math.max(0, ...block.rows.map(row => row.length));
       if (block.widths?.length && columns && block.widths.length !== columns) warnings.push(`Table widths gives ${block.widths.length} widths for ${columns} columns, so it was ignored and the columns follow their text.`);
-      if (block.rows.some(row => isTableSpanCell(row[0]))) warnings.push('A table row starts with <, which has no cell to its left to join; it shows as <.');
+      if (block.rows.some(row => isTableSpanCell(row[0]))) warnings.push('A table row starts with <, which has no cell to its left to join; it shows as written.');
+      /* The underline runs from the span's first letter to the first that disagrees with it. */
+      tableSpanConflicts(block.rows).forEach(letters => {
+        const [first, other] = [letters[0], letters.find(letter => letter !== letters[0])];
+        warnings.push({text:`A table span has both <${first} and <${other}; it is aligned by the first, <${first}.`,
+          find:new RegExp(`(?<=(?:^|\\|)[ \\t]*)<${first}(?:[ \\t]*\\|[ \\t]*<[lcr]?)*?[ \\t]*\\|[ \\t]*<${other}(?=[ \\t]*(?:\\||$))`, 'gm')});
+      });
     }
     if (block.type === 'text' && typeof block.size === 'number' && block.size < .5) warnings.push('Text scale below .5 is too small for most projection and print.');
   });
@@ -9983,17 +10007,20 @@ function renderBlock(block, doc = document) {
       const tbody = doc.createElement('tbody');
       block.rows.forEach((row, rowIndex) => {
         const tr = doc.createElement('tr');
-        let previous = null;
+        let previous = null, spanLetter = '';
         row.forEach((cell, colIndex) => {
-          /* A < cell widens the cell to its left: centred, and in a header row above another header
-             row underlined, like Booktabs' \cmidrule. A < in the first column has nothing to join. */
+          /* A < cell widens the cell to its left: centred, or as the span's first letter says (<l left,
+             <r right, on any of its < cells), and in a header row above another header row underlined,
+             like Booktabs' \cmidrule. A < in the first column has nothing to join. */
           if (previous && isTableSpanCell(cell)) {
             previous.colSpan += 1;
             previous.classList.add('table-span');
-            previous.style.textAlign = 'center';
+            spanLetter ||= tableSpanLetter(cell);
+            previous.style.textAlign = ({l:'left',r:'right'}[spanLetter] || 'center');
             if (previous.tagName === 'TH' && rowIndex < (block.headerRows || 0) - 1) previous.classList.add('table-cmidrule');
             return;
           }
+          spanLetter = '';
           const header = rowIndex < (block.headerRows || 0) || colIndex < (block.headerCols || 0);
           const td = doc.createElement(header ? 'th' : 'td');
           if (cell && typeof cell === 'object' && Array.isArray(cell.blocks)) cell.blocks.forEach(child => td.appendChild(renderBlock(child, doc)));
@@ -14876,7 +14903,10 @@ function highlightSlideText(text) {
       if (kind === 'columns') columns = true;
       return head + highlightInline(rest) + tail;
     }
-    if (table) return body.split(/(?<!\\)\|/).map(highlightInline).join(hlSpan('punct', '|')) + tail;
+    if (table) return body.split(/(?<!\\)\|/).map(cell => {
+      const span = cell.match(/^(\s*)(<[lcr]?)(\s*)$/);
+      return span ? escapeHtml(span[1]) + hlSpan('punct', span[2]) + escapeHtml(span[3]) : highlightInline(cell);
+    }).join(hlSpan('punct', '|')) + tail;
     const item = body.match(/^(\s*)([-*+]|\d{1,3}\.|•|\d{1,2}\)|\((?:[ivx]+|[a-z])\))(\s+)(\[step=[^\]\n]*\]\s*)?(.*)$/i);
     if (item) return escapeHtml(item[1]) + hlSpan('list', item[2]) + escapeHtml(item[3]) + hlSpan('args', item[4] || '') + highlightInline(item[5]) + tail;
     return highlightInline(body) + tail;
@@ -14891,7 +14921,7 @@ function runHighlightSelfTest() {
   const samples = [
     '// A comment line\nTitle: Main // note\n\n- Item\n  • Sub // tail\n// Last',
     'Text: $$\nV(s) := \\max_a u(s,a) // not a comment in math\n% a TeX comment\n$$\n// After',
-    'Code:\n  // stays code $$\n  x = 1\nEnd\nTable:\nA | B // note\n// a row comment\nEnd',
+    'Code:\n  // stays code $$\n  x = 1\nEnd\nTable:\nA | B // note\n// a row comment\nPanel | <l |< | <r\nEnd',
     'Columns:\n  Image: a.png // old\n---\n  Cost \\[a\n  + b\\]\nEnd\n'
   ];
   const box = document.createElement('pre'), failures = [];
