@@ -5533,8 +5533,16 @@ html[data-preview="below"] #preview-resizer::after { left: 50%; top: 2px; height
 #preview-resizer:hover, #preview-resizer:focus-visible, #preview-resizer.dragging { background: var(--ui-highlight); outline: 0; }
 html[data-preview="off"] #toggle-preview-layout { display: none; }
 #editor-preview { display: none; min-width: 0; min-height: 0; padding: .6rem; background: var(--ui-rail); }
-html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-preview { display: block; }
+html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-preview { display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: .45rem; }
 #editor-preview-slot { width: 100%; height: 100%; background: transparent; }
+/* The reveal step the preview shows, on slides with steps (refreshEditorPreview). */
+#preview-steps { display: flex; align-items: center; gap: .45rem; padding: 0 .15rem; color: var(--ui-muted); font: 600 .78rem/1 var(--ui-font); }
+#preview-steps[hidden] { display: none; }
+#preview-steps button { flex: none; width: 1.7rem; height: 1.5rem; padding: 0; border: 1px solid var(--ui-line); border-radius: .2rem; background: var(--ui-surface); color: var(--ui-text); display: inline-grid; place-items: center; font-size: .7rem; }
+#preview-steps button:hover:not(:disabled) { border-color: var(--ui-hover-line); }
+#preview-steps button:disabled { opacity: .35; cursor: default; }
+#preview-step-slider { flex: 1 1 auto; min-width: 3rem; margin: 0; accent-color: var(--ui-accent); }
+#preview-step-label { flex: none; min-width: 8ch; text-align: right; font-variant-numeric: tabular-nums; }
 #editor-preview-slot .slide-frame { box-shadow: 0 .3rem 1.2rem rgba(0,0,0,.25); pointer-events: none; }
 /* Links to other slides (buttons, [text](#slide-id), the navigation bar) work in the preview: a click
    opens that slide in the editor. Web links and embedded pages stay inert there. */
@@ -5816,7 +5824,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 65742bdf5021 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides d0b09d4419a2 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5927,7 +5935,7 @@ window.ModernSlidesEditor = (() => {
           <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
         </div>
         <div id="preview-resizer" role="separator" tabindex="0" aria-label="Resize the text and the preview (drag; double-click resets)" title="Drag to resize; double-click for half and half"></div>
-        <div id="editor-preview" aria-label="Live preview of this slide"><div id="editor-preview-slot" class="stage-slot"></div></div>
+        <div id="editor-preview" aria-label="Live preview of this slide"><div id="editor-preview-slot" class="stage-slot"></div><div id="preview-steps" role="group" aria-label="Reveal step shown in the preview" hidden><button id="preview-step-prev" type="button" title="Previous step (Cmd+Option+[, Ctrl+Alt+[)" aria-label="Previous step" aria-keyshortcuts="Meta+Alt+[ Control+Alt+["><i class="fa-solid fa-chevron-left"></i></button><input id="preview-step-slider" type="range" min="0" max="1" step="1" value="1" aria-label="Reveal step"><button id="preview-step-next" type="button" title="Next step (Cmd+Option+], Ctrl+Alt+])" aria-label="Next step" aria-keyshortcuts="Meta+Alt+] Control+Alt+]"><i class="fa-solid fa-chevron-right"></i></button><span id="preview-step-label" aria-live="polite"></span></div></div>
         </div>
         <div id="format-bar" role="toolbar" aria-label="Text formatting">
           <button type="button" data-format="bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
@@ -6205,15 +6213,17 @@ Cmd+Option+N  new slide after this
     (Ctrl+Alt+N); with Shift:
     duplicate this slide
 Cmd+Option+↑ ↓  previous / next slide
+Cmd+Option+[ ]  previous / next step
+    in the live preview
 
 In the slide text:
 Ctrl+Space  suggestions (they also
     appear as you type; Option+Space
     on a Mac); Enter or Tab takes
     one, Esc closes
-Cmd/Ctrl+B / I  bold / italic
+Cmd/Ctrl+I  italic
 $ * _ [ (  with text selected:
-    wrap it
+    wrap it (* twice: bold)
 Enter  next list item; on an
     empty item, end the list
 Option+↑ ↓  move lines (Alt)
@@ -10886,13 +10896,48 @@ function refreshPresentation({preserveLive = false} = {}) {
   refreshMobileNotes(slide);
   refreshEditorPreview();
 }
-/* The editor's live preview: the current slide with every reveal shown, refreshed whenever slides
-   render or the selection changes (both pass through refreshPresentation). */
-function refreshEditorPreview() {
-  const slot = $('editor-preview-slot');
+/* The editor's live preview: the current slide, refreshed whenever slides render or the selection
+   changes (both pass through refreshPresentation). It shows the last reveal step unless another is
+   picked with the bar under it or Cmd+Option+[ / ] (Ctrl+Alt+[ / ]). The pick holds while the text
+   changes and ends on another slide; picking the last step again follows the last step, so a step
+   added to the text shows at once. The talk's own step (state.currentStep) is left alone. */
+const previewStep = {slideId: '', step: null};
+function previewShown() { return state.editMode && document.documentElement.dataset.preview !== 'off'; }
+function previewStepOf(slide) {
+  const steps = slide.steps || 0;
+  return previewStep.slideId === slide.id && previewStep.step != null ? Math.min(previewStep.step, steps) : steps;
+}
+function setPreviewStep(step) {
   const slide = state.deck && currentSlide();
-  if (!state.editMode || !slide || document.documentElement.dataset.preview === 'off') { if (slot.firstChild) slot.replaceChildren(); return; }
-  mountFrame(slot, slide.id, slide.steps || 0);
+  if (!slide) return;
+  const steps = slide.steps || 0, value = Math.max(0, Math.min(steps, Math.round(step)));
+  previewStep.slideId = slide.id;
+  previewStep.step = value >= steps ? null : value;
+  refreshEditorPreview();
+}
+function refreshEditorPreview() {
+  const slot = $('editor-preview-slot'), bar = $('preview-steps');
+  const slide = state.deck && currentSlide();
+  if (!previewShown() || !slide) { if (slot.firstChild) slot.replaceChildren(); bar.hidden = true; return; }
+  if (previewStep.slideId && previewStep.slideId !== slide.id) { previewStep.slideId = ''; previewStep.step = null; }
+  const steps = slide.steps || 0, step = previewStepOf(slide);
+  bar.hidden = !steps;
+  if (steps) {
+    const slider = $('preview-step-slider');
+    slider.max = String(steps);
+    slider.value = String(step);
+    slider.setAttribute('aria-valuetext', `Step ${step} of 0 to ${steps}`);
+    $('preview-step-label').textContent = `Step ${step} / ${steps}`;
+    $('preview-step-prev').disabled = step <= 0;
+    $('preview-step-next').disabled = step >= steps;
+  }
+  mountFrame(slot, slide.id, step);
+}
+function setupPreviewSteps() {
+  const current = () => { const slide = state.deck && currentSlide(); return slide ? previewStepOf(slide) : 0; };
+  $('preview-step-prev').addEventListener('click', () => setPreviewStep(current() - 1));
+  $('preview-step-next').addEventListener('click', () => setPreviewStep(current() + 1));
+  $('preview-step-slider').addEventListener('input', event => setPreviewStep(Number(event.target.value)));
 }
 function refreshMobileNotes(slide) {
   const notes = $('mobile-notes');
@@ -14042,12 +14087,9 @@ function setupEvents() {
       updateSuggestions(true);
       return;
     }
-    const bold = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b';
-    if (bold) {
-      event.preventDefault();
-      wrapSelection('**');
-      return;
-    }
+    /* No Cmd/Ctrl+B: VS Code's integrated browser passes a key to VS Code only when the page leaves
+       it, and Cmd+B there shows and hides the side bar. Bold is * typed twice over a selection, or
+       the B button. */
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'i') {
       event.preventDefault();
       wrapSelection('*');
@@ -14347,6 +14389,16 @@ function setupEvents() {
       event.preventDefault();
       if (document.activeElement === $('editor-slide-id')) $('editor-slide-id').blur();
       editorStepSlide(event.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
+    /* Cmd+Option+[ / ] (Ctrl+Alt+[ / ]): the previous / next reveal step in the live preview, also while
+       typing. Read from the key's place, since Option changes the character on a Mac; AltGr, which
+       types [ and ] on some layouts, is left alone. Not Cmd+Option+Left/Right, which VS Code keeps
+       for its editor tabs. */
+    const previewStepDelta = event.code === 'BracketLeft' ? -1 : event.code === 'BracketRight' ? 1 : 0;
+    if (slideKeys && previewStepDelta && !event.getModifierState?.('AltGraph') && !modal && previewShown() && currentSlide()?.steps) {
+      event.preventDefault();
+      setPreviewStep(previewStepOf(currentSlide()) + previewStepDelta);
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -14979,6 +15031,7 @@ async function initialize() {
   setupMenus();
   setupHighlight();
   setupMultiCaret();
+  setupPreviewSteps();
   setupSlideIdField();
   setupEvents();
   setupTableFileRefresh();
