@@ -446,8 +446,9 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .slide-frame .ms-button-link { display: inline-block; padding: .1em .75em .15em; border-radius: 1em; background: var(--accent); color: var(--bg); font-size: calc(.8em * var(--button-scale, 1)); font-weight: 600; font-style: normal; line-height: 1.3; text-decoration: none; vertical-align: .08em; white-space: nowrap; }
 /* In a title, a button is the size it has in the body text, not a scaled-up title-sized one. */
 .slide-frame .slide-title .ms-button-link { font-size: calc(var(--u) * .8 * var(--button-scale, 1)); vertical-align: .2em; }
-.slide-frame .ms-button-right { float: right; margin-left: .5em; }
-.slide-frame .ms-button-left { float: left; margin-right: .5em; }
+/* \button(right) / (left): the float is a wrapper with the line's font (see inlineMarkup). */
+.slide-frame .ms-button-float.ms-button-right { float: right; margin-left: .5em; }
+.slide-frame .ms-button-float.ms-button-left { float: left; margin-right: .5em; }
 /* \button(back): Beamer's return symbol (◂, \beamerreturnbutton) before the label: a filled triangle
    2 wide and 3 tall, its foot just above the baseline, drawn in the label's colour rather than typed
    so it looks the same in every theme's font. */
@@ -697,7 +698,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   --big-scale: 1.6; --small-scale: .8; --tiny-scale: .55; --caption-scale: .78; --header-scale: .5; --sublist-scale: .9em;
   --col-gap: 1.2cqw; --table-scale: .8; --table-border: 0; --table-header-bg: transparent; --table-header-color: var(--text); --table-row-alt: transparent;
   --footer-color: var(--accent-2); --progress-bg: var(--accent-2);
-  --nav-shade: #c6c6c6; --nav-shade-2: #ececec; --nav-text: #a3a3a3; --nav-current: #1e1e1e; --button-bg: #858585; --button-text: #fff;
+  --nav-shade: #c6c6c6; --nav-shade-2: #ececec; --nav-text: #a3a3a3; --nav-current: #1e1e1e; --button-bg: #6b6b6b; --button-text: #fff;
   --title-rule: var(--accent-2);
   --stage-decoration: linear-gradient(180deg, var(--nav-shade) 0, var(--nav-shade-2) 3.6cqw, var(--bg) 10cqw);
 }
@@ -5821,7 +5822,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides db45b6d15be9 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides eef7b178dc70 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -8169,15 +8170,20 @@ function maskInlineLinksAndUrls(text) {
       }
       const link = source[j] === '[' ? parseInlineLink(source, j) : null;
       if (link) {
-        const classes = `ms-button-link${back ? ' ms-button-back' : ''}${align ? ` ms-button-${align}` : ''}`;
+        const classes = `ms-button-link${back ? ' ms-button-back' : ''}`;
         const style = scale ? ` style="--button-scale: ${scale}"` : '';
         const safeLabel = formatInlineEmphasis(escapeHtml(link.label));
+        let html;
         if (link.url.startsWith('#')) {
           const id = link.url.slice(1);
-          pushToken(`<a href="#${escapeAttr(id)}" class="ms-link-internal ${classes}"${style} data-slide-id="${escapeAttr(id)}">${safeLabel}</a>`);
+          html = `<a href="#${escapeAttr(id)}" class="ms-link-internal ${classes}"${style} data-slide-id="${escapeAttr(id)}">${safeLabel}</a>`;
         } else if (/^(https?:|mailto:)/i.test(link.url)) {
-          pushToken(`<a href="${escapeAttr(link.url)}" class="${classes}"${style} target="_blank" rel="noopener noreferrer">${safeLabel}</a>`);
-        } else pushToken(`<span class="${classes}"${style}>${safeLabel}</span>`);
+          html = `<a href="${escapeAttr(link.url)}" class="${classes}"${style} target="_blank" rel="noopener noreferrer">${safeLabel}</a>`;
+        } else html = `<span class="${classes}"${style}>${safeLabel}</span>`;
+        /* A float ignores vertical-align, so a floated button would rise to the top of its line. The
+           float is a wrapper instead: it takes the line's font and line height, and the button inside
+           it sits on the baseline as an inline one does. */
+        pushToken(align ? `<span class="ms-button-float ms-button-${align}">${html}</span>` : html);
         i = link.end; continue;
       }
     }
