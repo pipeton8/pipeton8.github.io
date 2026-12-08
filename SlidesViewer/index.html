@@ -448,7 +448,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .slide-frame .slide-title .ms-button-link { font-size: calc(var(--u) * .8 * var(--button-scale, 1)); vertical-align: .2em; }
 .slide-frame .ms-button-right { float: right; margin-left: .5em; }
 .slide-frame .ms-button-left { float: left; margin-right: .5em; }
-/* \backbutton: Beamer's return symbol (◂, \beamerreturnbutton) before the label: a filled triangle
+/* \button(back): Beamer's return symbol (◂, \beamerreturnbutton) before the label: a filled triangle
    2 wide and 3 tall, its foot just above the baseline, drawn in the label's colour rather than typed
    so it looks the same in every theme's font. */
 .slide-frame .ms-button-back::before {
@@ -680,8 +680,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 /* Singapore: Beamer's Singapore theme with the seagull colour theme, in Fira Sans at Beamer's sizes
    (a 10pt deck at scale 1.1: 1600px = 453.5pt, so body 11pt = 2.425cqw). Frame titles sit 2cqw from
    the edge and text 1cm (4.25cqw) further in. Header: lines name navigation-bar sections (see
-   buildNavbar). Inline roles marked by markInlineRoles: strong.ms-button is a grey Beamer button,
-   .ms-button-right one pushed to the right margin, em.ms-cite-line a faded citation line, and
+   buildNavbar). Buttons (\button) are grey Beamer buttons, markInlineRoles marks em.ms-cite-line, a
+   faded citation line, and
    colours come from the general [text]{color} syntax. Every colour goes through a variable, so a
    colour palette (.has-palette, below the themes) can recolour the theme. The shaded headline band
    is on every frame, as in Beamer, so a title page or appendix slide is not left bare; a frame
@@ -762,16 +762,13 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .theme-singapore .block-list + .block-text > mjx-container.ms-display-first { margin-top: 0; }
 /* Links: green citations, no underline (hyperref colorlinks). */
 .theme-singapore a { color: var(--accent); text-decoration: none; }
-/* Beamer buttons; \hfill-ed ones float to the right margin of their line. */
-.theme-singapore strong.ms-button { font-weight: inherit; }
-.theme-singapore strong.ms-button > a, .theme-singapore strong.ms-button > em > a, .theme-singapore .ms-button-link {
+/* Beamer buttons (\button); \button(right) floats to the right margin of its line, as \hfill. */
+.theme-singapore .ms-button-link {
   display: inline-block; padding: .14em .75em .2em; border-radius: 1em; background: var(--button-bg); color: var(--button-text);
   font-size: calc(var(--u) * .44 * var(--button-scale, 1)); font-style: normal; font-weight: 500; font-variant-caps: small-caps; letter-spacing: .02em;
   line-height: 1.15; vertical-align: .18em; white-space: nowrap;
 }
-.theme-singapore strong.ms-button > em { font-style: normal; color: inherit; }
-.theme-singapore strong.ms-button-right { float: right; margin-left: .5em; }
-.theme-singapore .slide-title strong.ms-button > a, .theme-singapore .slide-title .ms-button-link { font-size: calc(var(--u) * .44 * var(--button-scale, 1)); vertical-align: .3em; }
+.theme-singapore .slide-title .ms-button-link { font-size: calc(var(--u) * .44 * var(--button-scale, 1)); vertical-align: .3em; }
 /* \lit{}: a faded, small citation line. */
 .theme-singapore em.ms-cite-line { display: inline-block; font-style: normal; font-size: .7em; opacity: .25; }
 .theme-singapore em.ms-cite-line a { color: var(--text); }
@@ -5824,7 +5821,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 6d136e24c880 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides db45b6d15be9 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -6148,7 +6145,7 @@ End</pre>
       <section>
         <h3>Inline and reveals</h3>
         <pre>**bold**  *italic*  ***both***
-\button[Next](#slide-id)  \backbutton(right)[Back](#id)
+\button[Next](#slide-id)  \button(back; right)[Back](#id)
 [coloured text]{blue}  [text]{#1f8a1c}
 [text](https://example.com)
 [go to slide](#slide-id)
@@ -8152,11 +8149,12 @@ function maskInlineLinksAndUrls(text) {
   while (i < source.length) {
     /* \button[Label](#id) or \button(right)[Label](url): a link drawn as a button. Options in
        parentheses as for directives: right or align=right floats it to the right, left to the left;
-       size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's).
-       \backbutton is the same button with Beamer's return triangle (◂) before its label. */
+       size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's);
+       back puts Beamer's return triangle (◂, \beamerreturnbutton) before its label. \backbutton is
+       an alias of \button(back), kept for decks written before the option. */
     const command = source[i] === '\\' ? /^\\(back)?button(?![A-Za-z])/i.exec(source.slice(i, i + 12)) : null;
     if (command) {
-      let j = i + command[0].length, align = '', scale = '';
+      let j = i + command[0].length, align = '', scale = '', back = !!command[1];
       if (source[j] === '(') {
         const close = source.indexOf(')', j);
         if (close > j) {
@@ -8165,12 +8163,13 @@ function maskInlineLinksAndUrls(text) {
           else if (options.some(option => option === 'left' || option === 'align=left')) align = 'left';
           const size = options.map(option => /^size\s*=\s*(\d*\.?\d+)$/.exec(option)).find(Boolean);
           if (size && Number(size[1]) > 0) scale = String(Math.min(Number(size[1]), 4));
+          if (options.includes('back')) back = true;
           j = close + 1;
         }
       }
       const link = source[j] === '[' ? parseInlineLink(source, j) : null;
       if (link) {
-        const classes = `ms-button-link${command[1] ? ' ms-button-back' : ''}${align ? ` ms-button-${align}` : ''}`;
+        const classes = `ms-button-link${back ? ' ms-button-back' : ''}${align ? ` ms-button-${align}` : ''}`;
         const style = scale ? ` style="--button-scale: ${scale}"` : '';
         const safeLabel = formatInlineEmphasis(escapeHtml(link.label));
         if (link.url.startsWith('#')) {
@@ -10065,26 +10064,13 @@ function buildNavbar(slide, doc = document) {
   });
   return bar;
 }
-/* Mark inline patterns that a theme may style (Singapore does): a bold run holding only an internal
-   link (**[Label](#id)**) is a button, and with italics too (***[Label](#id)***) a right-aligned
-   one; an italic run made only of links and separators is a citation line. Classes are used rather
-   than CSS :has()/:only-child because CSS cannot see the text nodes beside an element. */
+/* Mark inline patterns that a theme may style (Singapore does): an italic run made only of links and
+   separators is a citation line. A class is used rather than CSS :has()/:only-child because CSS
+   cannot see the text nodes beside an element. (Bold and bold italic around a slide link were once
+   a button and a right-aligned one; they are only emphasis now: buttons are \button(...).) */
 function markInlineRoles(root) {
-  const soleChild = element => {
-    const nodes = [...element.childNodes].filter(node => node.nodeType !== 3 || node.textContent.trim());
-    return nodes.length === 1 && nodes[0].nodeType === 1 ? nodes[0] : null;
-  };
-  root.querySelectorAll('strong').forEach(strong => {
-    const child = soleChild(strong);
-    if (!child) return;
-    if (child.matches('a.ms-link-internal')) strong.classList.add('ms-button');
-    else if (child.matches('em')) {
-      const inner = soleChild(child);
-      if (inner?.matches('a.ms-link-internal')) strong.classList.add('ms-button', 'ms-button-right');
-    }
-  });
   root.querySelectorAll('em').forEach(em => {
-    if (em.parentElement?.classList.contains('ms-button') || !em.querySelector(':scope > a')) return;
+    if (!em.querySelector(':scope > a') || em.closest('strong')) return;
     const rest = [...em.childNodes].filter(node => !(node.nodeType === 1 && node.matches('a'))).map(node => node.textContent).join('');
     if (/^[\s,;.]*$/.test(rest)) em.classList.add('ms-cite-line');
   });
@@ -11227,6 +11213,11 @@ function adjacentVisibleSlide(direction) {
   for (let i = currentSlideIndex() + direction; i >= 0 && i < slides.length; i += direction) if (!slides[i].hidden) return slides[i];
   return null;
 }
+/* The view a reload reopens: this tab remembers whether it was editing (sessionStorage, so a new tab
+   or window still opens as initialize() decides). */
+const STORAGE_VIEW = 'modernslides.v2.view';
+function rememberedView() { try { return sessionStorage.getItem(STORAGE_VIEW) || ''; } catch { return ''; } }
+function rememberView() { try { sessionStorage.setItem(STORAGE_VIEW, state.editMode ? 'edit' : 'present'); } catch {} }
 function toggleEdit(force) {
   const next = typeof force === 'boolean' ? force : !state.editMode;
   if (next === state.editMode) return;
@@ -11236,6 +11227,7 @@ function toggleEdit(force) {
     ensurePresentableCurrent();
   }
   state.editMode = next;
+  rememberView();
   document.body.classList.toggle('edit-mode', state.editMode);
   if (state.editMode) loadEditorsFromCurrent();
   requestAnimationFrame(() => {
@@ -13503,7 +13495,7 @@ const DIRECTIVE_ARGS = {
   code: ['python', 'r', 'julia', 'stata', 'latex', 'bash'].map(lang => [lang, 'language']),
   background: [['full', 'not tinted, whole image shown']],
   break: [ARG_STEP, ARG_ONLY], rule: [ARG_STEP, ARG_ONLY],
-  button: [['right', 'float to the right'], ['left', 'float to the left'], ['size=', 'scale; 1 is the normal size']]
+  button: [['back', "Beamer's return triangle ◂ before the label"], ['right', 'float to the right'], ['left', 'float to the left'], ['size=', 'scale; 1 is the normal size']]
 };
 DIRECTIVE_ARGS.backbutton = DIRECTIVE_ARGS.button;
 /* Values worth suggesting (a default is left out: it need not be written). */
@@ -15112,6 +15104,7 @@ async function initialize() {
   const openSaved = (baseUrl = saved.baseUrl) => applyDeck(saved.deck, {filename:saved.name, requestedSlideId:saved.slideId, preservePrevious:false, fileHandle:null, source:saved.source, baseHash:saved.baseHash, baseUrl:baseUrl || undefined});
   const openDemo = () => applyDeck(buildSchumpeterDemoDeck(), {filename:'SchumpeterDemo.json', preservePrevious:false, fileHandle:null, source:'demo'});
   let startInEditor = false;
+  const view = rememberedView();
   const openBlank = async () => {
     await applyDeck(freshDeck(), {filename:'new-presentation.json', baseUrl:new URL('.', location.href).href, preservePrevious:false, fileHandle:null, source:'blank'});
     startInEditor = true;
@@ -15135,6 +15128,7 @@ async function initialize() {
           await pushRestorePoint(saved.text, {name:saved.name, reason: unsaved ? 'browser version not saved to disk' : 'replaced by a linked deck', source:saved.source, baseUrl:saved.baseUrl});
         }
         await applyDeck(linked.deck, {filename:linked.filename, baseUrl:linked.baseUrl, preservePrevious:false, fileHandle:null, source:linked.source, diskSource:linked.disk});
+        startInEditor = true;
       } else {
         const savedEdited = !!saved.deck && deckHash(saved.text) !== saved.baseHash;
         if (savedEdited && saved.source === linked.source) {
@@ -15165,9 +15159,12 @@ async function initialize() {
   document.body.classList.toggle('edit-mode', state.editMode);
   refreshAllViews({scrollThumb:false, preserveLive:false});
   requestAnimationFrame(() => fitFrameInSlot($('presentation-slot')));
-  /* A blank start opens the editor, except on touch and narrow screens, which keep the presentation
-     view and its Files control. */
-  if (startInEditor && !matchMedia('(pointer: coarse), (max-width: 850px)').matches) toggleEdit(true);
+  /* A reload reopens the view this tab was in. Otherwise a blank deck and a deck from the editor
+     server (one being written to its file) open in the editor, and other decks (a website's, a
+     portable copy) in the presentation. Touch and narrow screens always keep the presentation view
+     and its Files control. */
+  const wantEditor = view ? view === 'edit' : startInEditor;
+  if (wantEditor && !matchMedia('(pointer: coarse), (max-width: 850px)').matches) toggleEdit(true);
 }
 
 initialize();
