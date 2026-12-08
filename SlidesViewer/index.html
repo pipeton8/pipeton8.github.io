@@ -5531,7 +5531,20 @@ html[data-preview="below"] #preview-resizer::after { left: 50%; top: 2px; height
 #preview-resizer:hover, #preview-resizer:focus-visible, #preview-resizer.dragging { background: var(--ui-highlight); outline: 0; }
 html[data-preview="off"] #toggle-preview-layout { display: none; }
 #editor-preview { display: none; min-width: 0; min-height: 0; padding: .6rem; background: var(--ui-rail); }
-html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-preview { display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: .45rem; }
+html[data-preview="side"] #editor-preview, html[data-preview="below"] #editor-preview { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; row-gap: .45rem; }
+/* Which slide the preview shows; while it is not the one being edited (.browsing), the header and the
+   slide are outlined in the accent colour and its thumbnail gets a dashed outline (previewSlide). */
+#preview-head { display: flex; align-items: center; gap: .35rem; min-width: 0; padding: 0 .15rem; color: var(--ui-muted); font: 600 .78rem/1 var(--ui-font); }
+#preview-head button { flex: none; height: 1.5rem; padding: 0 .45rem; border: 1px solid var(--ui-line); border-radius: .2rem; background: var(--ui-surface); color: var(--ui-text); display: inline-grid; place-items: center; font: inherit; font-size: .75rem; }
+#preview-head #preview-slide-prev, #preview-head #preview-slide-next { width: 1.7rem; padding: 0; font-size: .7rem; }
+#preview-head button:hover:not(:disabled) { border-color: var(--ui-hover-line); }
+#preview-head button:disabled { opacity: .35; cursor: default; }
+#preview-head button[hidden] { display: none; }
+#preview-slide-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#editor-preview.browsing #preview-slide-label { color: var(--ui-accent); }
+#editor-preview.browsing #preview-follow, #editor-preview.browsing #preview-edit { border-color: var(--ui-accent); }
+#editor-preview.browsing #editor-preview-slot .slide-frame { outline: calc(3px / var(--frame-scale, 1)) solid var(--ui-accent); outline-offset: calc(-3px / var(--frame-scale, 1)); }
+.thumb.previewed .thumb-canvas { outline: 3px dashed var(--ui-accent); outline-offset: 2px; }
 #editor-preview-slot { width: 100%; height: 100%; background: transparent; }
 /* The reveal step the preview shows, on slides with steps (refreshEditorPreview). */
 #preview-steps { display: flex; align-items: center; gap: .45rem; padding: 0 .15rem; color: var(--ui-muted); font: 600 .78rem/1 var(--ui-font); }
@@ -5822,7 +5835,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides eef7b178dc70 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 23595baab817 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -5933,7 +5946,7 @@ window.ModernSlidesEditor = (() => {
           <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
         </div>
         <div id="preview-resizer" role="separator" tabindex="0" aria-label="Resize the text and the preview (drag; double-click resets)" title="Drag to resize; double-click for half and half"></div>
-        <div id="editor-preview" aria-label="Live preview of this slide"><div id="editor-preview-slot" class="stage-slot"></div><div id="preview-steps" role="group" aria-label="Reveal step shown in the preview" hidden><button id="preview-step-prev" type="button" title="Previous step (Cmd+Option+[, Ctrl+Alt+[)" aria-label="Previous step" aria-keyshortcuts="Meta+Alt+[ Control+Alt+["><i class="fa-solid fa-chevron-left"></i></button><input id="preview-step-slider" type="range" min="0" max="1" step="1" value="1" aria-label="Reveal step"><button id="preview-step-next" type="button" title="Next step (Cmd+Option+], Ctrl+Alt+])" aria-label="Next step" aria-keyshortcuts="Meta+Alt+] Control+Alt+]"><i class="fa-solid fa-chevron-right"></i></button><span id="preview-step-label" aria-live="polite"></span></div></div>
+        <div id="editor-preview" aria-label="Live preview"><div id="preview-head"><button id="preview-slide-prev" type="button" title="Show the previous slide in the preview (Cmd+Option+Shift+↑, Ctrl+Alt+Shift+↑)" aria-label="Previous slide in the preview" aria-keyshortcuts="Meta+Alt+Shift+ArrowUp Control+Alt+Shift+ArrowUp"><i class="fa-solid fa-chevron-up"></i></button><button id="preview-slide-next" type="button" title="Show the next slide in the preview (Cmd+Option+Shift+↓, Ctrl+Alt+Shift+↓)" aria-label="Next slide in the preview" aria-keyshortcuts="Meta+Alt+Shift+ArrowDown Control+Alt+Shift+ArrowDown"><i class="fa-solid fa-chevron-down"></i></button><span id="preview-slide-label" aria-live="polite"></span><button id="preview-follow" type="button" title="Show the slide you are editing (Esc)" aria-keyshortcuts="Escape" hidden></button><button id="preview-edit" type="button" title="Edit the slide shown here (Cmd+Option+Enter, Ctrl+Alt+Enter)" aria-keyshortcuts="Meta+Alt+Enter Control+Alt+Enter" hidden>Edit this slide</button></div><div id="editor-preview-slot" class="stage-slot"></div><div id="preview-steps" role="group" aria-label="Reveal step shown in the preview" hidden><button id="preview-step-prev" type="button" title="Previous step (Cmd+Option+[, Ctrl+Alt+[)" aria-label="Previous step" aria-keyshortcuts="Meta+Alt+[ Control+Alt+["><i class="fa-solid fa-chevron-left"></i></button><input id="preview-step-slider" type="range" min="0" max="1" step="1" value="1" aria-label="Reveal step"><button id="preview-step-next" type="button" title="Next step (Cmd+Option+], Ctrl+Alt+])" aria-label="Next step" aria-keyshortcuts="Meta+Alt+] Control+Alt+]"><i class="fa-solid fa-chevron-right"></i></button><span id="preview-step-label" aria-live="polite"></span></div></div>
         </div>
         <div id="format-bar" role="toolbar" aria-label="Text formatting">
           <button type="button" data-format="bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
@@ -6213,6 +6226,11 @@ Cmd+Option+N  new slide after this
 Cmd+Option+↑ ↓  previous / next slide
 Cmd+Option+[ ]  previous / next step
     in the live preview
+Cmd+Option+Shift+↑ ↓  show another
+    slide in the preview (or
+    Option+click its thumbnail);
+    Esc: back to yours;
+    Cmd+Option+Enter: edit it
 
 In the slide text:
 Ctrl+Space  suggestions (they also
@@ -10771,6 +10789,7 @@ function fitFrameInSlot(slot, frame = slot?.querySelector('.slide-frame')) {
   if (!width || !height) return;
   const scale = Math.max(.01, Math.min(width / STAGE_W, height / STAGE_H));
   frame.style.transform = `scale(${scale})`;
+  frame.style.setProperty('--frame-scale', String(scale));
   frame.style.left = `${(width - STAGE_W * scale) / 2}px`;
   frame.style.top = `${(height - STAGE_H * scale) / 2}px`;
 }
@@ -10917,12 +10936,56 @@ function refreshPresentation({preserveLive = false} = {}) {
    added to the text shows at once. The talk's own step (state.currentStep) is left alone. */
 const previewStep = {slideId: '', step: null};
 function previewShown() { return state.editMode && document.documentElement.dataset.preview !== 'off'; }
+/* The slide the preview shows when it is not the one being edited ('' while it follows the editor):
+   picked with Option+click on a thumbnail or on a slide link in the preview, the header's arrows, or
+   Cmd+Option+Shift+Up/Down (Ctrl+Alt+Shift). It stays while the editor moves to other slides, and
+   ends with Esc (back to the slide being edited), Cmd+Option+Enter (edit this slide), the editor
+   reaching that slide, the preview turning off, or leaving the editor. */
+const previewSlide = {id: ''};
+function previewBrowsingId() {
+  if (!previewSlide.id) return '';
+  if (!previewShown() || previewSlide.id === state.currentSlideId || !state.deck?.slides.some(slide => slide.id === previewSlide.id)) previewSlide.id = '';
+  return previewSlide.id;
+}
+function previewedSlide() {
+  const id = previewBrowsingId();
+  return (id && state.deck.slides.find(slide => slide.id === id)) || (state.deck && currentSlide()) || null;
+}
+function markPreviewedThumbnail() {
+  const id = previewBrowsingId();
+  document.querySelectorAll('#thumb-list .thumb').forEach(thumb => thumb.classList.toggle('previewed', !!id && thumb.dataset.slideId === id));
+}
+function showInPreview(id) {
+  if (!previewShown() || !state.deck.slides.some(slide => slide.id === id)) return false;
+  previewSlide.id = id === state.currentSlideId ? '' : id;
+  refreshEditorPreview();
+  return true;
+}
+function stepPreviewSlide(delta) {
+  const slides = state.deck.slides, shown = previewedSlide();
+  const next = slides[slides.findIndex(slide => slide.id === shown?.id) + delta];
+  if (next) showInPreview(next.id);
+}
+function followEditorInPreview() {
+  if (!previewBrowsingId()) return false;
+  previewSlide.id = '';
+  refreshEditorPreview();
+  return true;
+}
+function editPreviewedSlide() {
+  const id = previewBrowsingId();
+  if (!id) return false;
+  previewSlide.id = '';
+  if (document.activeElement === $('editor-slide-id')) $('editor-slide-id').blur();
+  selectSlide(id);
+  return true;
+}
 function previewStepOf(slide) {
   const steps = slide.steps || 0;
   return previewStep.slideId === slide.id && previewStep.step != null ? Math.min(previewStep.step, steps) : steps;
 }
 function setPreviewStep(step) {
-  const slide = state.deck && currentSlide();
+  const slide = state.deck && previewedSlide();
   if (!slide) return;
   const steps = slide.steps || 0, value = Math.max(0, Math.min(steps, Math.round(step)));
   previewStep.slideId = slide.id;
@@ -10931,8 +10994,18 @@ function setPreviewStep(step) {
 }
 function refreshEditorPreview() {
   const slot = $('editor-preview-slot'), bar = $('preview-steps');
-  const slide = state.deck && currentSlide();
-  if (!previewShown() || !slide) { if (slot.firstChild) slot.replaceChildren(); bar.hidden = true; return; }
+  const slide = state.deck && previewedSlide();
+  markPreviewedThumbnail();
+  if (!previewShown() || !slide) { if (slot.firstChild) slot.replaceChildren(); bar.hidden = true; $('editor-preview').classList.remove('browsing'); return; }
+  const browsing = slide.id !== state.currentSlideId, slides = state.deck.slides, index = slides.indexOf(slide);
+  $('editor-preview').classList.toggle('browsing', browsing);
+  const title = slideTitleText(slide);
+  $('preview-slide-label').textContent = browsing ? `Slide ${index + 1} / ${slides.length}${title ? ` · ${title}` : ''}` : `Slide ${index + 1} / ${slides.length}`;
+  $('preview-slide-label').title = browsing ? 'The preview shows another slide; the editor stays on yours' : 'The preview shows the slide you are editing';
+  $('preview-slide-prev').disabled = index <= 0;
+  $('preview-slide-next').disabled = index >= slides.length - 1;
+  $('preview-follow').hidden = $('preview-edit').hidden = !browsing;
+  if (browsing) $('preview-follow').textContent = `Back to slide ${slides.findIndex(item => item.id === state.currentSlideId) + 1}`;
   if (previewStep.slideId && previewStep.slideId !== slide.id) { previewStep.slideId = ''; previewStep.step = null; }
   const steps = slide.steps || 0, step = previewStepOf(slide);
   bar.hidden = !steps;
@@ -10969,7 +11042,11 @@ async function readPreviewStepCodes() {
 function setupPreviewSteps() {
   readPreviewStepCodes();
   window.addEventListener('focus', readPreviewStepCodes);
-  const current = () => { const slide = state.deck && currentSlide(); return slide ? previewStepOf(slide) : 0; };
+  $('preview-slide-prev').addEventListener('click', () => stepPreviewSlide(-1));
+  $('preview-slide-next').addEventListener('click', () => stepPreviewSlide(1));
+  $('preview-follow').addEventListener('click', followEditorInPreview);
+  $('preview-edit').addEventListener('click', editPreviewedSlide);
+  const current = () => { const slide = state.deck && previewedSlide(); return slide ? previewStepOf(slide) : 0; };
   $('preview-step-prev').addEventListener('click', () => setPreviewStep(current() - 1));
   $('preview-step-next').addEventListener('click', () => setPreviewStep(current() + 1));
   $('preview-step-slider').addEventListener('input', event => setPreviewStep(Number(event.target.value)));
@@ -10989,7 +11066,7 @@ function refreshMobileNotes(slide) {
 function buildThumbnailElement(slide, index) {
   const canonical = canonicalFrame(slide.id);
   const wrapper = document.createElement('div');
-  wrapper.className = `thumb${slide.id === state.currentSlideId ? ' selected' : ''}${slide.hidden ? ' hidden-slide' : ''}${canonical?.dataset.overflow === 'true' ? ' has-overflow' : ''}`;
+  wrapper.className = `thumb${slide.id === state.currentSlideId ? ' selected' : ''}${slide.id === previewBrowsingId() ? ' previewed' : ''}${slide.hidden ? ' hidden-slide' : ''}${canonical?.dataset.overflow === 'true' ? ' has-overflow' : ''}`;
   wrapper.draggable = true;
   wrapper.dataset.slideId = slide.id;
   const canvas = document.createElement('div');
@@ -14224,6 +14301,8 @@ function setupEvents() {
     const action = event.target.closest('[data-action]')?.dataset.action;
     if (action === 'add') { event.stopPropagation(); addSlideAfter(thumb.dataset.slideId); return; }
     if (action === 'delete') { event.stopPropagation(); deleteSlide(thumb.dataset.slideId); return; }
+    /* Option+click (Alt+click) shows the slide in the live preview and leaves the editor where it is. */
+    if (event.altKey && showInPreview(thumb.dataset.slideId)) return;
     selectSlide(thumb.dataset.slideId);
   });
   let thumbAutoScrollFrame = 0;
@@ -14358,6 +14437,7 @@ function setupEvents() {
       const id = internal.dataset.slideId;
       if (state.deck.slides.some(slide => slide.id === id)) {
         if (!state.editMode && state.deck.slides.find(slide => slide.id === id)?.hidden) return;
+        if (event.altKey && internal.closest('#editor-preview-slot') && showInPreview(id)) return;
         selectSlide(id, {commit:state.editMode, step:0});
       }
       return;
@@ -14387,6 +14467,7 @@ function setupEvents() {
       if (anyMenuOpen()) { closeMenus(); event.preventDefault(); return; }
       if (modal) { closeModal(modal.id); event.preventDefault(); return; }
       if (fullscreenElement()) { toggleFullscreen(); event.preventDefault(); return; }
+      if (state.editMode && followEditorInPreview()) { event.preventDefault(); return; }
       if (state.editMode) { toggleEdit(false); event.preventDefault(); }
       return;
     }
@@ -14437,9 +14518,21 @@ function setupEvents() {
        changes the character on a Mac; AltGr, which types [ and ] on some layouts, is left alone. Not
        Cmd+Option+Left/Right, which VS Code keeps for its editor tabs. */
     const previewStepDelta = previewStepCodes[event.code] || 0;
-    if (previewStepDelta && event.altKey && commandModifier(event) && !event.getModifierState?.('AltGraph') && !modal && previewShown() && currentSlide()?.steps) {
+    if (previewStepDelta && event.altKey && commandModifier(event) && !event.getModifierState?.('AltGraph') && !modal && previewShown() && previewedSlide()?.steps) {
       event.preventDefault();
-      setPreviewStep(previewStepOf(currentSlide()) + previewStepDelta);
+      setPreviewStep(previewStepOf(previewedSlide()) + previewStepDelta);
+      return;
+    }
+    /* With Shift, Cmd+Option+Up/Down (Ctrl+Alt+Shift) show the previous / next slide in the preview,
+       leaving the editor where it is; Cmd+Option+Enter (Ctrl+Alt+Enter) edits the slide shown there. */
+    if (event.altKey && event.shiftKey && commandModifier(event) && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !modal && previewShown()) {
+      event.preventDefault();
+      stepPreviewSlide(event.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
+    if (event.key === 'Enter' && event.altKey && !event.shiftKey && commandModifier(event) && !modal && previewBrowsingId()) {
+      event.preventDefault();
+      editPreviewedSlide();
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
