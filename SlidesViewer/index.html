@@ -442,6 +442,11 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   padding: var(--bolditalic-pad);
 }
 .slide-frame a { color: var(--accent); text-decoration-thickness: .055em; text-underline-offset: .12em; }
+/* [text]{faded}: a small, faint run of text, as Singapore's citation line (em.ms-cite-line), in every
+   theme. Its links (citations among them) take the text's colour, without the theme's underline, so
+   they do not stand out; buttons keep theirs. */
+.slide-frame .ms-faded { display: inline-block; font-size: .7em; opacity: .25; }
+.slide-frame .ms-faded a:not(.ms-button-link) { color: inherit; text-decoration: none; }
 /* \button[Label](#id): a link drawn as a button, in any theme; themes may restyle it (but not its
    vertical-align or margins). It is centred on its line's lowercase letters (vertical-align: middle),
    inline or floated, in text, lists and titles alike; the negative margins keep it from making its line
@@ -5395,6 +5400,7 @@ html[data-highlight="off"] #body-highlight { visibility: hidden; }
 #body-highlight .hl-code { color: var(--hl-code); }
 #body-highlight .hl-punct { color: var(--hl-punct); }
 #body-highlight .hl-comment { color: var(--ui-muted); }
+#body-highlight .hl-faded { opacity: .5; }
 #body-highlight .hl-link-hover { text-decoration-line: underline; text-underline-offset: .2em; }
 #body-highlight .hl-swatch { text-decoration-line: underline; text-decoration-thickness: .18em; text-underline-offset: .2em; }
 #format-bar {
@@ -5846,7 +5852,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides ad3f65a51f11 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 2ac25c8081d8 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -8281,12 +8287,15 @@ function maskInlineLinksAndUrls(text) {
   return {masked:out, tokens};
 }
 /* Coloured text: [text]{color}, where color is a theme colour (accent, muted, text), a CSS colour
-   name, or a hex value. The brackets become inert markers before links are parsed, so emphasis,
-   links and math inside the text still work; the markers turn into spans at the end. Anything else
-   in braces is left as written. */
+   name, or a hex value; [text]{faded} is not a colour but the small, faint style of a citation line
+   (.ms-faded). The brackets become inert markers before links are parsed, so emphasis, links,
+   citations and math inside the text still work; the markers turn into spans at the end. Anything
+   else in braces is left as written. */
 const THEME_TEXT_COLORS = {accent: 'var(--accent)', muted: 'var(--accent-2)', text: 'var(--text)'};
+const FADED_TEXT = 'faded';
 function inlineColorValue(name) {
   const value = String(name).trim().toLowerCase();
+  if (value === FADED_TEXT) return FADED_TEXT;
   if (THEME_TEXT_COLORS[value]) return THEME_TEXT_COLORS[value];
   if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(value)) return value;
   if (/^[a-z]{3,20}$/.test(value) && (globalThis.CSS?.supports?.('color', value) ?? true)) return value;
@@ -8349,7 +8358,7 @@ function inlineMarkup(text, {breaks = false} = {}) {
   });
 
   colored.colors.forEach((color, index) => {
-    html = html.split(`\uE400${index}\uE401`).join(`<span class="ms-color" style="color:${color}">`);
+    html = html.split(`\uE400${index}\uE401`).join(color === FADED_TEXT ? '<span class="ms-faded">' : `<span class="ms-color" style="color:${color}">`);
   });
   html = html.split('\uE402').join('</span>');
 
@@ -14870,9 +14879,10 @@ const anyMenuOpen = () => !!document.querySelector('.menu:not([hidden])');
 /* ---------- Syntax colours in the slide text ---------- */
 const HIGHLIGHT_DIRECTIVES = new Set([...DIRECTIVES, 'speakernote', 'printnote']);
 const hlSpan = (kind, text) => text ? `<span class="hl-${kind}">${escapeHtml(text)}</span>` : '';
-/* Inline markup: math, escapes, [text]{color}, links and citations, bold/italic, bare URLs. Colours only, never a
+/* Inline markup: math, escapes, [text]{color} (its text may hold one level of brackets: a link, a
+   citation's notes, a button), links and citations, bold/italic, bare URLs. Colours only, never a
    change of weight or style, so the coloured copy keeps the text box's exact layout. */
-const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[([^\[\]\n]*)\]\{([^{}\n]*)\}|(\\(?:back)?button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\)|\\(?:[Cc]ite[a-z]*|nocite)\*?(?:\[[^\[\]\n]*\]){0,2}\{[^{}\n]*\})|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
+const HIGHLIGHT_INLINE = /(\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\n])+?(?<!\\)\$)|(\\[*_|$:\\<])|\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\{([^{}\n]*)\}|(\\(?:back)?button(?:\([^)\n]*\))?\[[^\]\n]*\]\([^)\s]*\)|\[[^\]\n]*\]\([^)\s]*\)|\\(?:[Cc]ite[a-z]*|nocite)\*?(?:\[[^\[\]\n]*\]){0,2}\{[^{}\n]*\})|(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))|(https?:\/\/[^\s<>]+)/g;
 function highlightInline(text) {
   let out = '', last = 0;
   for (const match of String(text).matchAll(HIGHLIGHT_INLINE)) {
@@ -14883,9 +14893,10 @@ function highlightInline(text) {
     else if (colorText != null) {
       const color = inlineColorValue(colorName);
       /* The text is drawn in its colour, made readable on this editor's background (see
-         readableEditorColor); if the colour cannot be resolved, it is underlined in it instead. */
-      const readable = color ? readableEditorColor(color) : null;
-      const body = readable ? `<span style="color:${readable}">${escapeHtml(colorText)}</span>` : `<span class="hl-swatch" style="text-decoration-color:${color}">${escapeHtml(colorText)}</span>`;
+         readableEditorColor); if the colour cannot be resolved, it is underlined in it instead.
+         Faded text is drawn faint (.hl-faded). */
+      const readable = color && color !== FADED_TEXT ? readableEditorColor(color) : null;
+      const body = color === FADED_TEXT ? hlSpan('faded', colorText) : readable ? `<span style="color:${readable}">${escapeHtml(colorText)}</span>` : `<span class="hl-swatch" style="text-decoration-color:${color}">${escapeHtml(colorText)}</span>`;
       out += color ? `${hlSpan('punct', '[')}${body}${hlSpan('punct', `]{${colorName}}`)}` : escapeHtml(whole);
     }
     else if (link) out += hlSpan('link', link);
@@ -14956,7 +14967,8 @@ function runHighlightSelfTest() {
     '// A comment line\nTitle: Main // note\n\n- Item\n  • Sub // tail\n// Last',
     'Text: $$\nV(s) := \\max_a u(s,a) // not a comment in math\n% a TeX comment\n$$\n// After',
     'Code:\n  // stays code $$\n  x = 1\nEnd\nTable:\nA | B // note\n// a row comment\nPanel | <l |< | <r\nEnd',
-    'Columns:\n  Image: a.png // old\n---\n  Cost \\[a\n  + b\\]\nEnd\n'
+    'Columns:\n  Image: a.png // old\n---\n  Cost \\[a\n  + b\\]\nEnd\n',
+    'Text: [\\citep{a}; \\citet{b}]{faded} [\\citep[see][p.~3]{a}]{faded} [Source: **x**]{Faded}'
   ];
   const box = document.createElement('pre'), failures = [];
   for (const text of samples) {
