@@ -5846,7 +5846,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 41a2803226db by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides ad3f65a51f11 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -6875,6 +6875,9 @@ const state = {
   statusNote: '',
   diskDeck: null
 };
+/* The step the talk last showed on each slide (refreshPresentation), where a Back button returns
+   (linkStep). */
+const shownSteps = new Map();
 
 function normalizeBlock(block) {
   if (!block || typeof block !== 'object') return { type: 'text', size: 'normal', content: '' };
@@ -8200,11 +8203,13 @@ function maskInlineLinksAndUrls(text) {
     /* \button[Label](#id) or \button(right)[Label](url): a link drawn as a button. Options in
        parentheses as for directives: right or align=right floats it to the right, left to the left;
        size=0.8 scales it (1 is the normal size, which in a title is the body text's, not the title's);
-       back puts Beamer's return triangle (◂, \beamerreturnbutton) before its label. \backbutton is
-       an alias of \button(back), kept for decks written before the option. */
+       back puts Beamer's return triangle (◂, \beamerreturnbutton) before its label, and the link
+       returns to the step where the talk left the slide (linkStep); step=2 or step=end opens the
+       linked slide at that step. \backbutton is an alias of \button(back), kept for decks written
+       before the option. */
     const command = source[i] === '\\' ? /^\\(back)?button(?![A-Za-z])/i.exec(source.slice(i, i + 12)) : null;
     if (command) {
-      let j = i + command[0].length, align = '', scale = '', back = !!command[1];
+      let j = i + command[0].length, align = '', scale = '', back = !!command[1], step = '';
       if (source[j] === '(') {
         const close = source.indexOf(')', j);
         if (close > j) {
@@ -8214,6 +8219,7 @@ function maskInlineLinksAndUrls(text) {
           const size = options.map(option => /^size\s*=\s*(\d*\.?\d+)$/.exec(option)).find(Boolean);
           if (size && Number(size[1]) > 0) scale = String(Math.min(Number(size[1]), 4));
           if (options.includes('back')) back = true;
+          step = options.map(option => /^step\s*=\s*(end|\d+)$/.exec(option)?.[1]).find(Boolean) || '';
           j = close + 1;
         }
       }
@@ -8225,7 +8231,7 @@ function maskInlineLinksAndUrls(text) {
         let html;
         if (link.url.startsWith('#')) {
           const id = link.url.slice(1);
-          html = `<a href="#${escapeAttr(id)}" class="ms-link-internal ${classes}"${style} data-slide-id="${escapeAttr(id)}">${safeLabel}</a>`;
+          html = `<a href="#${escapeAttr(id)}" class="ms-link-internal ${classes}"${style} data-slide-id="${escapeAttr(id)}"${step ? ` data-link-step="${step}"` : ''}>${safeLabel}</a>`;
         } else if (/^(https?:|mailto:)/i.test(link.url)) {
           html = `<a href="${escapeAttr(link.url)}" class="${classes}"${style} target="_blank" rel="noopener noreferrer">${safeLabel}</a>`;
         } else html = `<span class="${classes}"${style}>${safeLabel}</span>`;
@@ -9277,10 +9283,20 @@ function lintSlide(deckSlide) {
 function slideLinkWarnings(deckSlide) {
   const ids = new Set((state.deck?.slides || []).map(slide => slide.id));
   const broken = new Set();
+  const steps = [];
   slideTexts(deckSlide, text => {
     for (const match of hideComments(text).matchAll(/\]\(#([^)\s]+)\)/g)) if (!ids.has(match[1])) broken.add(match[1]);
+    /* A button's step= (see linkStep): a step number or end, at most the linked slide's last step. */
+    for (const match of hideComments(text).matchAll(/\\(back)?button\(([^)\n]*)\)\[[^\]\n]*\]\(#([^)\s]+)\)/gi)) {
+      const option = match[2].split(/[;,]/).map(part => part.trim()).find(part => /^step\s*=/i.test(part));
+      if (!option) continue;
+      const value = option.replace(/^step\s*=\s*/i, '').toLowerCase(), target = state.deck.slides.find(slide => slide.id === match[3]);
+      const back = !!match[1] || match[2].split(/[;,]/).some(part => part.trim().toLowerCase() === 'back');
+      if (!/^(end|\d+)$/.test(value)) steps.push({text:`${option} is not a step number or end, so it was ignored: the button opens ${back ? 'its slide where the talk left it' : 'the first step of its slide'}.`, find:option});
+      else if (target && value !== 'end' && Number(value) > (target.steps || 0)) steps.push({text:`Slide ${target.id} ${target.steps ? `has steps 0 to ${target.steps}` : 'has no steps'}, so ${option} opens ${target.steps ? `step ${target.steps}` : 'it as it is'}.`, find:option});
+    }
   });
-  return [...broken].map(id => ({text:`No slide has the ID ${id}, so the link to #${id} goes nowhere.`, find:`(#${id})`}));
+  return [...[...broken].map(id => ({text:`No slide has the ID ${id}, so the link to #${id} goes nowhere.`, find:`(#${id})`})), ...steps];
 }
 /* Images of the slide that did not load when it was last drawn (the editor checks again after each render). */
 function missingImageWarnings(deckSlide) {
@@ -10955,6 +10971,7 @@ function refreshAllViews({scrollThumb = false, preserveLive = false} = {}) {
 function refreshPresentation({preserveLive = false} = {}) {
   const slide = currentSlide();
   if (!slide) return;
+  if (!state.editMode) shownSteps.set(slide.id, state.currentStep);
   const slot = $('presentation-slot');
   const existing = slot.querySelector('.slide-frame');
   if (preserveLive && existing?.dataset.slideId === slide.id) {
@@ -11169,6 +11186,16 @@ function updateToolbarState() {
 
 
 /* ---------- Slide actions and navigation ---------- */
+/* The step a link to a slide opens: the button's step= (a number, or end for the last step); else,
+   for a Back button (\button(back), \backbutton), the step the talk last showed on that slide, or
+   its last step if the talk has not shown it; else the first step, as a link to a frame does in
+   Beamer. Printed links follow the same rule, with the last step for a Back button (buildPrintPages). */
+function linkStep(link, slide) {
+  const last = slide?.steps || 0, wanted = link.dataset.linkStep;
+  if (wanted) return wanted === 'end' ? last : Math.min(Number(wanted), last);
+  if (link.classList.contains('ms-button-back')) return shownSteps.has(slide?.id) ? shownSteps.get(slide.id) : last;
+  return 0;
+}
 function selectSlide(id, {commit = true, step = 0} = {}) {
   if (!state.deck.slides.some(slide => slide.id === id)) return;
   if (commit && state.editMode) commitEditor({record:true});
@@ -11583,8 +11610,8 @@ function buildPrintPages(withNotes, {expandReveals = false, letter = editorPrefs
   root.classList.toggle('print-wide', wide);
   setPrintPageSize(wide);
   const noteElements = [];
-  const firstPages = new Map();
-  visibleSlides().forEach(slide => {
+  const pagesOf = new Map();
+  visibleSlides().forEach((slide, index) => {
     const firstPage = root.children.length;
     const finalStep = Math.max(0, Number(slide.steps) || 0);
     if (expandReveals) {
@@ -11594,17 +11621,22 @@ function buildPrintPages(withNotes, {expandReveals = false, letter = editorPrefs
     } else {
       appendPrintPage(root, slide, finalStep, withNotes, noteElements);
     }
-    const page = root.children[firstPage];
-    page.id = `ms-print-page-${firstPages.size + 1}`;
-    firstPages.set(slide.id, page.id);
+    const pages = [...root.children].slice(firstPage);
+    pages.forEach((page, step) => { page.id = `ms-print-page-${index + 1}${pages.length > 1 ? `-${step}` : ''}`; });
+    pagesOf.set(slide.id, pages.map(page => page.id));
   });
-  /* Links to other slides (buttons, [text](#id), citations, the navigation bar) point at the
-     slide's first page, as presenting opens it at its first step. Chrome's PDF makes a link to an
-     element of the page a link inside the PDF; with no such element, as the slide IDs alone give,
-     it leaves the link out. A link to a hidden (unprinted) slide stays unlinked. */
+  /* Links to other slides (buttons, [text](#id), citations, the navigation bar) point at the page of
+     the step presenting would open (linkStep): a button's step=, the last step for a Back button
+     (a PDF cannot know where the talk left the slide), else the first. With one page per slide,
+     that is the slide's page. Chrome's PDF makes a link to an element of the page a link inside the
+     PDF; with no such element, as the slide IDs alone give, it leaves the link out. A link to a
+     hidden (unprinted) slide stays unlinked. */
   root.querySelectorAll('a.ms-link-internal[data-slide-id]').forEach(link => {
-    const target = firstPages.get(link.dataset.slideId);
-    if (target) link.setAttribute('href', `#${target}`);
+    const pages = pagesOf.get(link.dataset.slideId);
+    if (!pages) return;
+    const wanted = link.dataset.linkStep, back = link.classList.contains('ms-button-back');
+    const step = wanted ? (wanted === 'end' ? Infinity : Number(wanted)) : back ? Infinity : 0;
+    link.setAttribute('href', `#${pages[Math.min(step, pages.length - 1)]}`);
   });
   return noteElements;
 }
@@ -14478,7 +14510,7 @@ function setupEvents() {
       if (state.deck.slides.some(slide => slide.id === id)) {
         if (!state.editMode && state.deck.slides.find(slide => slide.id === id)?.hidden) return;
         if (event.altKey && internal.closest('#editor-preview-slot') && showInPreview(id)) return;
-        selectSlide(id, {commit:state.editMode, step:0});
+        selectSlide(id, {commit:state.editMode, step:linkStep(internal, state.deck.slides.find(slide => slide.id === id))});
       }
       return;
     }
