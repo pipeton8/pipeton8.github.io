@@ -179,6 +179,10 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 
 /* ---------- One canonical slide frame ---------- */
 .slide-frame {
+  /* Beamer's structure colour, the theme's main colour ([text]{structure}): a palette sets its own
+     (see "Colour palettes"); other themes use their accent, which is the colour of their titles
+     wherever titles are coloured. */
+  --structure: var(--accent);
   --base: 3cqw;
   --fit: 1;
   --u: calc(var(--base) * var(--fit));
@@ -708,6 +712,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   --footer-color: var(--accent-2); --progress-bg: var(--accent-2);
   --nav-shade: #c6c6c6; --nav-shade-2: #ececec; --nav-text: #a3a3a3; --nav-current: #1e1e1e; --button-bg: #6b6b6b; --button-text: #fff;
   --title-rule: var(--accent-2);
+  --structure: var(--text);
   --stage-decoration: linear-gradient(180deg, var(--nav-shade) 0, var(--nav-shade-2) 3.6cqw, var(--bg) 10cqw);
 }
 .theme-singapore:not(:has(> .slide-navbar)) { --slide-pad-top: 2.2cqw; }
@@ -4995,7 +5000,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
    structure colour: titles, bullets, navigation and buttons. A theme maps its own roles onto these
    under .has-palette. Most palettes take their colours from the theme they are named after. */
 .slide-frame.palette-oxford { --bg: #fcfcfa; --text: #1a1a1a; --structure: #002147; --accent: #2e6aa3; --accent-2: #708090; --line: #d4d4d4; }
-.slide-frame.palette-aicher { --bg: #fbfbf9; --text: #1c1c1c; --structure: #2e7fb8; --accent: #4e7a3a; --accent-2: #767676; --line: #dedede; }
+.slide-frame.palette-aicher { --bg: #fbfbf9; --text: #1c1c1c; --structure: #1f5f8f; --accent: #4e7a3a; --accent-2: #767676; --line: #dedede; }
 .slide-frame.palette-isotype { --bg: #f9f8f4; --text: #16161a; --structure: #c02128; --accent: #3d6c8c; --accent-2: #75726a; --line: #c9c6bc; }
 .slide-frame.palette-calgary { --bg: #ffffff; --text: #242424; --structure: #7a309e; --accent: #7a309e; --accent-2: #8a7d90; --line: #dedede; }
 .slide-frame.palette-cooper { --bg: #f7f5ef; --text: #10191c; --structure: #0a7f93; --accent: #c4502c; --accent-2: #6b7275; --line: #c9c6bc; }
@@ -5852,7 +5857,7 @@ body.dragging-file #drop-overlay { display:grid; }
 }
 
 </style>
-<!-- Deployed from ModernSlides 50d43ec53370 by tools/deploy-site.mjs; edit the site settings, not this file. -->
+<!-- Deployed from ModernSlides 52d2555dcdd7 by tools/deploy-site.mjs; edit the site settings, not this file. -->
 <meta name="robots" content="noindex, nofollow">
 <script>window.MODERNSLIDES_SITE = {"storage":"ask","linkedDecks":"same-origin","publish":false,"start":"blank","editorTheme":"slate"};</script>
 <script>
@@ -8286,12 +8291,12 @@ function maskInlineLinksAndUrls(text) {
   }
   return {masked:out, tokens};
 }
-/* Coloured text: [text]{color}, where color is a theme colour (accent, muted, text), a CSS colour
+/* Coloured text: [text]{color}, where color is a theme colour (accent, muted, text, structure), a CSS colour
    name, or a hex value; [text]{faded} is not a colour but the small, faint style of a citation line
    (.ms-faded). The brackets become inert markers before links are parsed, so emphasis, links,
    citations and math inside the text still work; the markers turn into spans at the end. Anything
    else in braces is left as written. */
-const THEME_TEXT_COLORS = {accent: 'var(--accent)', muted: 'var(--accent-2)', text: 'var(--text)'};
+const THEME_TEXT_COLORS = {accent: 'var(--accent)', muted: 'var(--accent-2)', text: 'var(--text)', structure: 'var(--structure)'};
 const FADED_TEXT = 'faded';
 function inlineColorValue(name) {
   const value = String(name).trim().toLowerCase();
@@ -13664,7 +13669,7 @@ const DIRECTIVE_ARGS = {
 DIRECTIVE_ARGS.backbutton = DIRECTIVE_ARGS.button;
 /* Values worth suggesting (a default is left out: it need not be written). */
 const ARG_VALUES = {align: ['left', 'center', 'right'], valign: ['top', 'bottom'], fit: ['cover'], header: ['0', '2'], headercol: ['1'], 'references.size': ['big', 'normal', 'tiny']};
-const COLOUR_SUGGESTIONS = [['accent', 'the theme accent'], ['muted', 'the theme muted colour'], ['text', 'the theme text colour'],
+const COLOUR_SUGGESTIONS = [['structure', "the theme's main colour (Beamer's structure)"], ['accent', 'the theme accent'], ['muted', 'the theme muted colour'], ['text', 'the theme text colour'],
   ['faded', 'small and faint, as a citation line'],
   ...['red', 'darkred', 'crimson', 'orange', 'goldenrod', 'olive', 'green', 'darkgreen', 'teal', 'blue', 'darkblue', 'navy', 'purple', 'brown', 'gray', 'black'].map(name => [name, '', name])];
 /* The Columns, Table and Code blocks still open after these lines (innermost last). */
